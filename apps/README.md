@@ -14,7 +14,7 @@ App Lab에 포함된 [Arduino 공식 예제](https://github.com/arduino/app-bric
 
 ## [001] Seoul Weather Clock
 
-[SeoulScroll](SeoulScroll/)에서 내장 매트릭스의 날짜·요일·시간과 기온·날씨 두 줄 표시를 관리합니다.
+[SeoulScroll](SeoulScroll/)에서 내장 매트릭스의 날짜·요일·시간과 기온·날씨 한 줄 표시를 관리합니다.
 
 ## Project layout
 

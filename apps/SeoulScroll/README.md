@@ -1,25 +1,31 @@
-# [001-1] Seoul Weather Clock · Two-row display
+# [001-1] Seoul Weather Clock · Centered text
 
-UNO Q의 13×8 청색 매트릭스에 두 줄을 동시에 표시합니다. 아래 값은 글꼴과 스크롤 시험용 예시이며 실시간 정보는 아직 연결하지 않았습니다.
+13×8 청색 매트릭스의 두 번째부터 일곱 번째 행에 최대 4×6 글꼴을 한 줄로 표시합니다. 맨 위와 맨 아래는 항상 비웁니다. 문자는 1열, 항목은 5열, 반복은 13열 간격입니다.
 
-| 화면 | 위 4행 | 아래 3행 | RGB 표시 | 시간 |
-| --- | --- | --- | --- | --- |
-| 날짜와 시간 | 2026-12-30 WED | 12:34 | LED3 녹색 | 4.64초 |
-| 기온과 날씨 | -3.5°C | SUNNY | LED4 노란색 | 3.84초 |
+**2026-12-30 WED 12:34 SUNNY -3.5°C**는 비교용 고정 문구입니다. 날짜에서 요일을 계산하며 인터넷 조회는 아직 수행하지 않습니다. 입력 문자열의 ^는 도 기호입니다.
 
-가운데 한 행은 비우고 각 줄을 80 ms마다 한 열씩 왼쪽으로 이동합니다. 짧은 줄은 같은 화면에서 독립적으로 반복합니다. 두 화면은 8.48초 주기로 교대합니다. 요일은 그레고리력 날짜에서 계산합니다. 윗줄의 ^는 도 기호입니다. 아랫줄의 초소형 글꼴은 현재 시험 문구에 필요한 문자만 지원합니다.
+## Speed trials
 
-[UNO Q 자료 5장](https://docs.arduino.cc/resources/datasheets/ABX00162-ABX00173-datasheet.pdf)에서 매트릭스와 별도 RGB LED 사양을 확인할 수 있습니다. LED1과 LED2는 변경하지 않습니다.
+속도 숫자를 1.6초간 고정 표시한 뒤 같은 문구를 오른쪽에서 왼쪽으로 한 번씩 이동합니다. 마지막 속도가 끝나면 처음부터 반복합니다. LED4는 SUNNY 문구를 포함한 시험 중 노란색이며 속도 숫자를 표시할 때는 꺼집니다.
+
+| 숫자 (ms/열) | LED3 | 160열 이동 시간 |
+| ---: | --- | ---: |
+| 100 | 녹색 | 16.0초 |
+| 120 | 청록색 | 19.2초 |
+| 140 | 파란색 | 22.4초 |
+| 160 | 자홍색 | 25.6초 |
+
+한 세트의 설계 시간은 89.6초입니다. SeoulScroll.ino의 fixedMs가 0이면 비교 모드이며 양수로 변경하면 속도 표시 없이 해당 간격으로 반복합니다.
 
 ## Verification
 
-저장소 루트에서 회귀 시험을 실행합니다.
+저장소 루트에서 호스트 시험을 실행합니다.
 
 ```sh
 g++ -std=c++11 -Wall -Wextra -Werror tests/scroll.cpp -o /tmp/check-scroll && /tmp/check-scroll
 ```
 
-UNO Q에서 Arduino Zephyr 1.1.0과 설치된 RouterBridge를 사용해 빌드합니다.
+UNO Q의 Bash에서 Arduino Zephyr 1.1.0과 설치된 RouterBridge를 사용해 빌드합니다.
 
 ```bash
 libs=()
@@ -29,6 +35,4 @@ done
 arduino-cli compile -b arduino:zephyr:unoq "${libs[@]}" apps/SeoulScroll
 ```
 
-시리얼 로그의 ROWS는 전환한 화면, previous_ms는 직전 화면의 유지 시간입니다. 첫 행은 시작 시점입니다.
-
-[이전 한 줄 버전 및 속도 측정 기록](https://github.com/july-rust/Arduino-UNO-Q/tree/041958bbd3e3dd794940283c751334473b29929f/apps/SeoulScroll)
+시리얼 로그의 CENTER 행은 직전에 마친 문구의 열 간격, 전체 이동 수, 경과 시간(ms)입니다. 속도 안내 시간은 제외합니다.

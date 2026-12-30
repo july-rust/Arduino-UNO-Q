@@ -2,9 +2,12 @@
 #include <Arduino_RouterBridge.h>
 #include "Scroll.h"
 
+// Zero repeats all four trials. A positive value selects a fixed ms/column.
+constexpr unsigned fixedMs=0;
 Arduino_LED_Matrix matrix;
 seoul::Scroll display;
-uint32_t pageStart;
+uint32_t startMs;
+unsigned previousSpeed;
 
 void setup() {
   Serial.begin(115200);
@@ -13,11 +16,11 @@ void setup() {
     pinMode(pin,OUTPUT);
     digitalWrite(pin,HIGH);
   }
-  // Fixed display fixture. No network or local observation in this stage.
   const unsigned year=2026, month=12, day=30;
-  char date[20];
-  snprintf(date,sizeof date,"%04u-%02u-%02u %s",year,month,day,seoul::weekday(year,month,day));
-  display.begin(date,"12:34","-3.5^C","SUNNY");
+  char demo[64];
+  snprintf(demo,sizeof demo,"%04u-%02u-%02u %s 12:34 SUNNY -3.5^C",
+           year,month,day,seoul::weekday(year,month,day));
+  display.begin(demo,fixedMs);
 }
 
 void loop() {
@@ -25,15 +28,22 @@ void loop() {
   if (!display.tick(now)) { yield(); return; }
   auto& current=display.frame();
   matrix.renderBitmap(current.pixels,8,13);
-  if (display.position()!=0) return;
-  const bool weather=display.weatherPage();
-  // Active low. LED3 marks the clock, LED4 represents sunshine.
-  digitalWrite(LED3_G,weather?HIGH:LOW);
-  digitalWrite(LED4_R,weather?LOW:HIGH);
-  digitalWrite(LED4_G,weather?LOW:HIGH);
-  char logLine[100];
-  snprintf(logLine,sizeof logLine,"ROWS %s steps=%u previous_ms=%u",
-           weather?"TEMP/SUNNY":"WED/TIME",display.durationSteps(),unsigned(now-pageStart));
-  pageStart=now;
-  Serial.println(logLine);
+  if (display.position()) return;
+  const unsigned speed=display.interval();
+  if (display.showingLabel() || fixedMs) {
+    if (previousSpeed) {
+      char line[96];
+      snprintf(line,sizeof line,"CENTER ms=%u steps=%u elapsed=%u",
+               previousSpeed,display.period(),unsigned(now-startMs));
+      Serial.println(line);
+    }
+    // Active-low speed indicator: green, cyan, blue, magenta.
+    digitalWrite(LED3_R,speed==160?LOW:HIGH);
+    digitalWrite(LED3_G,speed<=120?LOW:HIGH);
+    digitalWrite(LED3_B,speed>=120?LOW:HIGH);
+  }
+  // Yellow for the sunny demo, off while reading the speed label.
+  digitalWrite(LED4_R,display.showingLabel()?HIGH:LOW);
+  digitalWrite(LED4_G,display.showingLabel()?HIGH:LOW);
+  if (!display.showingLabel()) { startMs=now; previousSpeed=speed; }
 }

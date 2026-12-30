@@ -1,56 +1,22 @@
 #pragma once
-#include <initializer_list>
 #include <stdint.h>
 
 namespace seoul {
-constexpr unsigned width=13, height=8, interval=80;
+constexpr unsigned width=13, height=8;
 struct Frame { uint8_t pixels[height][width]; };
-struct Glyph { char code; uint8_t rows[4]; };
-// Leftmost dot is bit 2. Narrow punctuation is trimmed on both sides.
-constexpr Glyph upper[] = {
-  {'0',{7,5,5,7}}, {'1',{6,2,2,7}}, {'2',{6,1,2,7}}, {'3',{6,3,1,6}},
-  {'4',{5,5,7,1}}, {'5',{7,4,3,6}}, {'6',{6,4,7,7}}, {'7',{7,1,2,2}},
-  {'8',{7,5,7,7}}, {'9',{7,7,1,7}}, {'-',{0,0,7,0}}, {'.',{0,0,0,2}},
-  {'^',{3,3,0,0}}, {'C',{7,4,4,7}}, {'W',{5,5,7,5}}, {'E',{7,6,4,7}},
-  {'D',{6,5,5,6}}, {'M',{5,7,5,5}}, {'O',{7,5,5,7}}, {'N',{5,7,7,5}},
-  {'T',{7,2,2,2}}, {'U',{5,5,5,7}}, {'H',{5,7,5,5}}, {'F',{7,4,6,4}},
-  {'R',{6,5,6,5}}, {'I',{7,2,2,7}}, {'S',{3,4,2,6}}, {'A',{2,5,7,5}}
-};
-constexpr Glyph lower[] = {
-  {'1',{2,2,2}}, {'2',{3,2,6}}, {':',{2,0,2}}, {'3',{6,3,6}},
-  {'4',{5,7,1}}, {'S',{6,2,3}}, {'U',{5,5,7}}, {'N',{5,7,5}}, {'Y',{5,2,2}}
-};
-struct Strip {
-  uint8_t columns[96]{};
-  unsigned size=0;
-  template<unsigned N>
-  bool build(const char* text, const Glyph (&font)[N]) {
-    if (!text) return false;
-    size=0;
-    for (; *text; ++text) {
-      if (size+4>sizeof columns) return false;
-      if (*text==' ') {
-        for (int i=0;i<3;++i) columns[size++]=0;
-        continue;
-      }
-      const Glyph* glyph=nullptr;
-      for (const auto& g:font) if (g.code==*text) glyph=&g;
-      if (!glyph) return false;
-      for (int bit=4;bit;bit>>=1) {
-        unsigned col=0;
-        for (int y=0;y<4;++y) if (glyph->rows[y]&bit) col|=1u<<y;
-        if (col) columns[size++]=col;
-      }
-      columns[size++]=0;
-    }
-    return size>0;
-  }
-};
-struct Page {
-  Strip top, bottom;
-  bool build(const char* a,const char* b) {
-    return top.build(a,upper) && bottom.build(b,lower);
-  }
+struct Glyph { char code; uint8_t rows[6]; };
+// Each hex digit is one row, most significant dot on the left.
+constexpr Glyph font[]={
+  {'0',{6,9,9,9,9,6}}, {'1',{2,6,2,2,2,7}}, {'2',{6,9,1,2,4,15}},
+  {'3',{14,1,6,1,9,6}}, {'4',{2,6,10,15,2,2}}, {'5',{15,8,14,1,9,6}},
+  {'6',{6,8,14,9,9,6}}, {'7',{15,1,2,2,4,4}}, {'8',{6,9,6,9,9,6}},
+  {'9',{6,9,9,7,1,6}}, {'-',{0,0,7,0,0,0}}, {':',{0,1,0,0,1,0}},
+  {'.',{0,0,0,0,0,1}}, {'^',{2,5,2,0,0,0}}, {'C',{7,8,8,8,8,7}},
+  {'W',{9,9,9,9,15,9}}, {'E',{15,8,14,8,8,15}}, {'D',{14,9,9,9,9,14}},
+  {'M',{9,15,15,9,9,9}}, {'O',{6,9,9,9,9,6}}, {'N',{9,13,13,11,11,9}},
+  {'T',{7,2,2,2,2,2}}, {'U',{9,9,9,9,9,6}}, {'H',{9,9,15,9,9,9}},
+  {'F',{15,8,14,8,8,8}}, {'R',{14,9,14,10,9,9}}, {'I',{7,2,2,2,2,7}},
+  {'S',{7,8,6,1,1,14}}, {'A',{6,9,9,15,9,9}}, {'Y',{5,5,2,2,2,2}}
 };
 inline const char* weekday(unsigned year,unsigned month,unsigned day) {
   // Gregorian calendar, valid dates only.
@@ -60,46 +26,79 @@ inline const char* weekday(unsigned year,unsigned month,unsigned day) {
   if (month<3) --year;
   return names[(year+year/4-year/100+year/400+offsets[month-1]+day)%7];
 }
+
+struct Strip {
+  uint8_t data[256]{};
+  unsigned size=0;
+  bool build(const char* text) {
+    size=0;
+    if (!text) return false;
+    bool field=false;
+    for (; *text; ++text) {
+      if (*text==' ') { field=true; continue; }
+      const Glyph* g=nullptr;
+      for (const auto& item:font) if (item.code==*text) { g=&item; break; }
+      if (!g) return false;
+      unsigned gap=size ? (field?5:1) : 0;
+      if (size+gap+4>sizeof data) return false;
+      for (unsigned i=0;i<gap;++i) data[size++]=0;
+      field=false;
+      for (int bit=8;bit;bit>>=1) {
+        uint8_t col=0;
+        for (unsigned y=0;y<6;++y)
+          if (g->rows[y]&bit) col|=1u<<(y+1);
+        if (col) data[size++]=col;
+      }
+    }
+    return size!=0;
+  }
+};
+constexpr unsigned speeds[]={100,120,140,160};
+constexpr unsigned labelMs=1600;
 class Scroll {
-  Page pages[2]{};
+  Strip strip{}, labels[4]{};
   Frame frames[2]{};
-  unsigned front=0, index=0, step=0;
-  bool started=false;
+  unsigned front=0, step=0, mode=0, fixed=0;
   uint32_t last=0;
+  bool started=false, label=false;
 public:
-  bool begin(const char* date,const char* time,const char* temp,const char* weather) {
-    Page clock{}, forecast{};
-    if (!clock.build(date,time) || !forecast.build(temp,weather)) return false;
-    pages[0]=clock;
-    pages[1]=forecast;
+  bool begin(const char* text,unsigned fixedMs=0) {
+    Strip next{};
+    if (!next.build(text)) return false;
+    const char* names[]={"100","120","140","160"};
+    for (unsigned i=0;i<4;++i)
+      if (!labels[i].build(names[i]) || labels[i].size>width) return false;
+    strip=next;
+    fixed=fixedMs;
+    mode=step=0;
+    label=!fixed;
     started=false;
-    step=index=0;
     return true;
   }
-  bool weatherPage() const { return index!=0; }
+  unsigned interval() const { return fixed?fixed:speeds[mode]; }
+  bool showingLabel() const { return label; }
   unsigned position() const { return step; }
-  unsigned durationSteps() const {
-    const auto& p=pages[index];
-    unsigned n=p.top.size>p.bottom.size?p.top.size:p.bottom.size;
-    return n+3<48 ? 48 : n+3;
-  }
+  unsigned period() const { return strip.size+width; }
   Frame& frame() { return frames[front]; }
   bool tick(uint32_t now) {
-    if (!pages[0].top.size) return false;
+    if (!strip.size) return false;
     if (started) {
       const uint32_t delta=now-last;
-      if (delta<interval) return false;
-      last=delta>=2*interval ? now : last+interval;
-      if (++step==durationSteps()) { step=0; index^=1; }
-    } else { last=now; started=true; }
-    const Page& p=pages[index];
+      const uint32_t wait=label?labelMs:interval();
+      if (delta<wait) return false;
+      last=delta/wait>=2 ? now : last+wait;
+      if (label) label=false;
+      else if (++step==period()) {
+        step=0;
+        if (!fixed) { mode=(mode+1)%4; label=true; }
+      }
+    } else { started=true; last=now; }
+    const Strip& line=label?labels[mode]:strip;
+    const int offset=label?-int((width-line.size)/2):int(step)+1-int(width);
     Frame& back=frames[front^1];
     for (unsigned x=0;x<width;++x) {
-      uint8_t bits=0;
-      for (const Strip* s : {&p.top,&p.bottom}) {
-        const unsigned col=(step+x)%(s->size+3);
-        if (col<s->size) bits|=s->columns[col]<<(s==&p.top?0:5);
-      }
+      const int i=offset+int(x);
+      uint8_t bits=i>=0 && unsigned(i)<line.size ? line.data[i] : 0;
       for (unsigned y=0;y<height;++y) back.pixels[y][x]=(bits>>y)&1;
     }
     front^=1;
