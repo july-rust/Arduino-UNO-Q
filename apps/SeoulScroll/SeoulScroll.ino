@@ -1,6 +1,16 @@
 #include <Arduino_LED_Matrix.h>
 #include <Arduino_RouterBridge.h>
-#include "Scroll.h"
+#include "Clock.h"
+#include <atomic>
+
+std::atomic<int> inbox{0};
+seoul::Clock clockState;
+
+bool setKst(int value) {
+  if (!seoul::validTime(value)) return false;
+  inbox.store(value);
+  return true;
+}
 
 // Zero repeats all four trials. A positive value selects a fixed ms/column.
 constexpr unsigned fixedMs=80;
@@ -10,9 +20,10 @@ static_assert(brightness<=7,"Invalid brightness");
 Arduino_LED_Matrix matrix;
 seoul::Scroll display;
 uint32_t startMs;
-unsigned previousSpeed;
+unsigned previousSpeed, previousSteps;
 
 void setup() {
+  Bridge.begin();
   Serial.begin(115200);
   matrix.begin();
   if (brightness<7) matrix.setGrayscaleBits(3);
@@ -20,15 +31,14 @@ void setup() {
     pinMode(pin,OUTPUT);
     digitalWrite(pin,HIGH);
   }
-  const unsigned year=2026, month=12, day=30;
-  char demo[64];
-  snprintf(demo,sizeof demo,"%04u-%02u-%02u %s 12:34 %c -3.5^C",
-           year,month,day,seoul::weekday(year,month,day),seoul::Sun);
-  display.begin(demo,fixedMs,narrowNumbers);
+  display.begin("SYNC",fixedMs,narrowNumbers);
+  if (!Bridge.provide("seoul_time",setKst)) Serial.println("TIME bind failed");
 }
 
 void loop() {
   const uint32_t now=millis();
+  const int value=inbox.exchange(0);
+  if (value) clockState.receive(value,now);
   if (!display.tick(now)) { yield(); return; }
   auto& current=display.frame();
   if (brightness==7) {
@@ -40,13 +50,20 @@ void loop() {
         gray[13*y+x]=current.pixels[y][x]*brightness;
     matrix.draw(gray);
   }
+  // The last frame is blank. Replace the strip before its first lit pixel.
+  if (!display.showingLabel() && display.position()+1==display.period()) {
+    char line[32];
+    clockState.format(now,line);
+    display.replace(line,narrowNumbers);
+    Serial.println(line);
+  }
   if (display.position()) return;
   const unsigned speed=display.interval();
   if (display.showingLabel() || fixedMs) {
     if (previousSpeed) {
       char line[96];
       snprintf(line,sizeof line,"CENTER ms=%u steps=%u elapsed=%u",
-               previousSpeed,display.period(),unsigned(now-startMs));
+               previousSpeed,previousSteps,unsigned(now-startMs));
       Serial.println(line);
     }
     // Active-low speed indicator: green, cyan, blue, magenta.
@@ -54,8 +71,5 @@ void loop() {
     digitalWrite(LED3_G,speed<=120?LOW:HIGH);
     digitalWrite(LED3_B,speed>=120?LOW:HIGH);
   }
-  // Yellow for the sunny demo, off while reading the speed label.
-  digitalWrite(LED4_R,display.showingLabel()?HIGH:LOW);
-  digitalWrite(LED4_G,display.showingLabel()?HIGH:LOW);
-  if (!display.showingLabel()) { startMs=now; previousSpeed=speed; }
+  if (!display.showingLabel()) { startMs=now; previousSpeed=speed; previousSteps=display.period(); }
 }

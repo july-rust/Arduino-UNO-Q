@@ -105,6 +105,13 @@ public:
     started=false;
     return true;
   }
+  bool replace(const char* text,bool narrow) {
+    Strip next{};
+    if (step+1!=period() || !next.build(text,narrow)) return false;
+    strip=next;
+    step=period()-1;
+    return true;
+  }
   unsigned interval() const { return fixed?fixed:speeds[mode]; }
   bool showingLabel() const { return label; }
   unsigned position() const { return step; }
