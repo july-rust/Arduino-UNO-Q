@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 using namespace seoul;
 
 int main() {
@@ -40,9 +41,25 @@ int main() {
   assert(s.begin(demo,100) && s.tick(0) && !s.showingLabel());
   assert(s.tick(500) && s.position()==1 && !s.tick(500));
   assert(s.begin(demo,100));
-  for (unsigned i=0;i<=480;++i) {
-    assert(s.tick(i*100) && s.position()==i%160);
+  for (unsigned i=0;i<=3*s.period();++i) {
+    assert(s.tick(i*100) && s.position()==i%s.period());
     assert(!s.showingLabel() && s.interval()==100 && !s.tick(i*100+99));
+  }
+  for (bool compact:{false,true}) {
+    assert(s.begin(demo,80,compact) && strip.build(demo,compact));
+    assert(strip.size+13==s.period());
+    printf("Compact=%d steps=%u cycle=%u ms\n",compact,s.period(),80*s.period());
+    for (unsigned i=0;i<=3*s.period();++i) {
+      assert(s.tick(i*80) && !s.tick(i*80+79));
+      assert(s.position()==i%s.period() && s.interval()==80 && !s.showingLabel());
+      for (int x=0;x<13;++x) {
+        const int k=int(s.position())+x-12;
+        unsigned col=k>=0 && unsigned(k)<strip.size?strip.data[k]:0;
+        for (int y=0;y<8;++y) assert(s.frame().pixels[y][x]==((col>>y)&1));
+      }
+    }
+    assert(strip.build("-3.5",compact) && strip.size==(compact?13:15));
+    assert(strip.build("202",compact) && strip.size==(compact?11:14));
   }
   puts("PASS");
 }

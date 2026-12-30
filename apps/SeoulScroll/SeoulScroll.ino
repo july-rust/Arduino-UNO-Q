@@ -3,7 +3,10 @@
 #include "Scroll.h"
 
 // Zero repeats all four trials. A positive value selects a fixed ms/column.
-constexpr unsigned fixedMs=100;
+constexpr unsigned fixedMs=80;
+constexpr bool narrowNumbers=true;
+constexpr unsigned brightness=5; // 0 off, 1..6 dimmed, 7 original bitmap output
+static_assert(brightness<=7,"Invalid brightness");
 Arduino_LED_Matrix matrix;
 seoul::Scroll display;
 uint32_t startMs;
@@ -12,6 +15,7 @@ unsigned previousSpeed;
 void setup() {
   Serial.begin(115200);
   matrix.begin();
+  if (brightness<7) matrix.setGrayscaleBits(3);
   for (auto pin : {LED3_R,LED3_G,LED3_B,LED4_R,LED4_G,LED4_B}) {
     pinMode(pin,OUTPUT);
     digitalWrite(pin,HIGH);
@@ -20,14 +24,22 @@ void setup() {
   char demo[64];
   snprintf(demo,sizeof demo,"%04u-%02u-%02u %s 12:34 SUNNY -3.5^C",
            year,month,day,seoul::weekday(year,month,day));
-  display.begin(demo,fixedMs);
+  display.begin(demo,fixedMs,narrowNumbers);
 }
 
 void loop() {
   const uint32_t now=millis();
   if (!display.tick(now)) { yield(); return; }
   auto& current=display.frame();
-  matrix.renderBitmap(current.pixels,8,13);
+  if (brightness==7) {
+    matrix.renderBitmap(current.pixels,8,13);
+  } else {
+    static uint8_t gray[104];
+    for (unsigned y=0;y<8;++y)
+      for (unsigned x=0;x<13;++x)
+        gray[13*y+x]=current.pixels[y][x]*brightness;
+    matrix.draw(gray);
+  }
   if (display.position()) return;
   const unsigned speed=display.interval();
   if (display.showingLabel() || fixedMs) {

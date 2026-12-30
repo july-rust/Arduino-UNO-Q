@@ -14,9 +14,15 @@ constexpr Glyph font[]={
   {'.',{0,0,0,0,0,1}}, {'^',{2,5,2,0,0,0}}, {'C',{7,8,8,8,8,7}},
   {'W',{9,9,9,9,15,9}}, {'E',{15,8,14,8,8,15}}, {'D',{14,9,9,9,9,14}},
   {'M',{9,15,15,9,9,9}}, {'O',{6,9,9,9,9,6}}, {'N',{9,13,13,11,11,9}},
-  {'T',{7,2,2,2,2,2}}, {'U',{9,9,9,9,9,6}}, {'H',{9,9,15,9,9,9}},
-  {'F',{15,8,14,8,8,8}}, {'R',{14,9,14,10,9,9}}, {'I',{7,2,2,2,2,7}},
-  {'S',{7,8,6,1,1,14}}, {'A',{6,9,9,15,9,9}}, {'Y',{5,5,2,2,2,2}}
+  {'T',{15,2,2,2,2,2}}, {'U',{9,9,9,9,9,6}}, {'H',{9,9,15,9,9,9}},
+  {'F',{15,8,14,8,8,8}}, {'R',{14,9,14,10,9,9}}, {'I',{15,2,2,2,2,15}},
+  {'S',{7,8,6,1,1,14}}, {'A',{6,9,9,15,9,9}}, {'Y',{9,9,5,2,2,2}}
+};
+constexpr Glyph narrowDigits[]={
+  {'0',{7,5,5,5,5,7}}, {'1',{2,6,2,2,2,7}}, {'2',{6,1,1,2,4,7}},
+  {'3',{6,1,2,1,1,6}}, {'4',{5,5,5,7,1,1}}, {'5',{7,4,6,1,1,6}},
+  {'6',{3,4,6,5,5,2}}, {'7',{7,1,1,2,2,2}}, {'8',{2,5,2,5,5,2}},
+  {'9',{2,5,5,3,1,6}},
 };
 inline const char* weekday(unsigned year,unsigned month,unsigned day) {
   // Gregorian calendar, valid dates only.
@@ -30,7 +36,7 @@ inline const char* weekday(unsigned year,unsigned month,unsigned day) {
 struct Strip {
   uint8_t data[256]{};
   unsigned size=0;
-  bool build(const char* text) {
+  bool build(const char* text, bool narrow=false) {
     size=0;
     if (!text) return false;
     bool field=false;
@@ -38,6 +44,7 @@ struct Strip {
       if (*text==' ') { field=true; continue; }
       const Glyph* g=nullptr;
       for (const auto& item:font) if (item.code==*text) { g=&item; break; }
+      if (narrow && *text>='0' && *text<='9') g=&narrowDigits[*text-'0'];
       if (!g) return false;
       unsigned gap=size ? (field?5:1) : 0;
       if (size+gap+4>sizeof data) return false;
@@ -62,9 +69,9 @@ class Scroll {
   uint32_t last=0;
   bool started=false, label=false;
 public:
-  bool begin(const char* text,unsigned fixedMs=0) {
+  bool begin(const char* text,unsigned fixedMs=0, bool narrow=false) {
     Strip next{};
-    if (!next.build(text)) return false;
+    if (!next.build(text,narrow)) return false;
     const char* names[]={"100","120","140","160"};
     for (unsigned i=0;i<4;++i)
       if (!labels[i].build(names[i]) || labels[i].size>width) return false;
