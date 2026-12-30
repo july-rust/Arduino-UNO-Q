@@ -37,7 +37,12 @@ int main() {
     printf("%u ms x %u = %u ms\n",speed,s.period(),speed*s.period());
   }
   assert(s.tick(now) && s.showingLabel() && s.interval()==100);
-  assert(s.begin(demo,120) && s.tick(0) && !s.showingLabel());
+  assert(s.begin(demo,100) && s.tick(0) && !s.showingLabel());
   assert(s.tick(500) && s.position()==1 && !s.tick(500));
+  assert(s.begin(demo,100));
+  for (unsigned i=0;i<=480;++i) {
+    assert(s.tick(i*100) && s.position()==i%160);
+    assert(!s.showingLabel() && s.interval()==100 && !s.tick(i*100+99));
+  }
   puts("PASS");
 }

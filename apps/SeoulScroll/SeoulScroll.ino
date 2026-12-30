@@ -3,7 +3,7 @@
 #include "Scroll.h"
 
 // Zero repeats all four trials. A positive value selects a fixed ms/column.
-constexpr unsigned fixedMs=0;
+constexpr unsigned fixedMs=100;
 Arduino_LED_Matrix matrix;
 seoul::Scroll display;
 uint32_t startMs;
