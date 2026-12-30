@@ -58,7 +58,9 @@ int main() {
         for (int y=0;y<8;++y) assert(s.frame().pixels[y][x]==((col>>y)&1));
       }
     }
-    assert(strip.build("-3.5",compact) && strip.size==(compact?13:15));
+    assert(strip.build("-",compact) && strip.size==2);
+    assert(strip.data[0]==8 && strip.data[1]==8);
+    assert(strip.build("-3.5",compact) && strip.size==(compact?12:14));
     assert(strip.build("202",compact) && strip.size==(compact?11:14));
   }
   puts("PASS");
