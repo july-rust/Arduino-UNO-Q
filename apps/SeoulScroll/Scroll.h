@@ -33,16 +33,16 @@ inline const char* weekday(unsigned year,unsigned month,unsigned day) {
   return names[(year+year/4-year/100+year/400+offsets[month-1]+day)%7];
 }
 
-// Weather tokens are internal. Each row is one byte, leftmost LED first.
+// Weather tokens are internal. Rows are right-aligned, with the leftmost dot at bit (columns - 1).
 enum Weather : char { Sun='@', Cloud='~', Rain='/', Snow='*', Storm='!', Fog='=' };
-struct Icon { Weather token; uint8_t rows[8]; };
+struct Icon { Weather token; uint8_t columns; uint16_t rows[8]; };
 constexpr Icon icons[]={
-  {Sun,   {0x18,0x42,0x18,0xa5,0xa5,0x18,0x42,0x18}},
-  {Cloud, {0x00,0x18,0x24,0x62,0x81,0x81,0x7e,0x00}},
-  {Rain,  {0x38,0x44,0x82,0x7e,0x00,0x2a,0x54,0x00}},
-  {Snow,  {0x10,0x54,0x38,0xfe,0x38,0x54,0x10,0x00}},
-  {Storm, {0x38,0x44,0x82,0x7e,0x10,0x3c,0x08,0x10}},
-  {Fog,   {0x00,0x7c,0x00,0x3f,0x00,0xfc,0x00,0x00}}
+  {Sun, 9, {0x010,0x082,0x038,0x07c,0x17d,0x038,0x082,0x010}}, // B
+  {Cloud, 11, {0x000,0x070,0x0f8,0x3fe,0x7ff,0x7ff,0x3fe,0x000}}, // B
+  {Rain, 11, {0x020,0x0f8,0x1fc,0x3fe,0x673,0x020,0x024,0x018}}, // C
+  {Snow, 9, {0x038,0x07c,0x038,0x07c,0x16d,0x0fe,0x0ee,0x07c}}, // C
+  {Storm, 8, {0x00e,0x01c,0x038,0x07f,0x00e,0x01c,0x030,0x040}}, // A
+  {Fog, 11, {0x7f8,0x000,0x0ff,0x000,0x7f8,0x000,0x0ff,0x000}}, // B
 };
 
 struct Strip {
@@ -61,11 +61,11 @@ struct Strip {
       for (const auto& item:icons) if (item.token==*text) icon=&item;
       if (!g && !icon) return false;
       unsigned gap=size ? (field?5:1) : 0;
-      if (size+gap+(icon?8:4)>sizeof data) return false;
+      if (size+gap+(icon?icon->columns:4)>sizeof data) return false;
       for (unsigned i=0;i<gap;++i) data[size++]=0;
       field=false;
       if (icon) {
-        for (int bit=128;bit;bit>>=1) {
+        for (unsigned bit=1u<<(icon->columns-1);bit;bit>>=1) {
           uint8_t col=0;
           for (unsigned y=0;y<8;++y)
             if (icon->rows[y]&bit) col|=1u<<y;

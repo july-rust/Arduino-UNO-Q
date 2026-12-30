@@ -11,12 +11,27 @@ int main() {
   Strip strip;
   for (int d=1;d<=7;++d) assert(strip.build(weekday(2026,12,d)));
   const char* demo="2026-12-30 WED 12:34 @ -3.5^C";
-  for (const auto& icon:icons) {
-    char token[]={icon.token,0};
-    assert(strip.build(token) && strip.size==8);
-    for(int x=0;x<8;++x) for(int y=0;y<8;++y)
-      assert(((strip.data[x]>>y)&1)==((icon.rows[y]>>(7-x))&1));
+  // Centered 13x8 frames sampled from the approved B B C C A B artwork.
+  constexpr uint16_t reference[][8]={
+    {0x0040,0x0208,0x00e0,0x01f0,0x05f4,0x00e0,0x0208,0x0040},
+    {0x0000,0x00e0,0x01f0,0x07fc,0x0ffe,0x0ffe,0x07fc,0x0000},
+    {0x0040,0x01f0,0x03f8,0x07fc,0x0ce6,0x0040,0x0048,0x0030},
+    {0x00e0,0x01f0,0x00e0,0x01f0,0x05b4,0x03f8,0x03b8,0x01f0},
+    {0x0070,0x00e0,0x01c0,0x03f8,0x0070,0x00e0,0x0180,0x0200},
+    {0x0ff0,0x0000,0x01fe,0x0000,0x0ff0,0x0000,0x01fe,0x0000},
+  };
+  constexpr Weather tokens[]={Sun,Cloud,Rain,Snow,Storm,Fog};
+  for (unsigned i=0;i<6;++i) {
+    char token[]={tokens[i],0};
+    Scroll preview;
+    assert(strip.build(token) && strip.size<=width);
+    assert(preview.begin(token,80));
+    unsigned center=width-1-(width-strip.size)/2;
+    for(unsigned step=0;step<=center;++step) assert(preview.tick(step*80));
+    for(unsigned y=0;y<height;++y) for(unsigned x=0;x<width;++x)
+      assert(preview.frame().pixels[y][x]==((reference[i][y]>>(12-x))&1));
   }
+  assert(strip.build(demo,true) && strip.size+width==131);
   assert(strip.build("2026-12-30 WED 12:34 -3.5^C",true));
   for(unsigned i=0;i<strip.size;++i) assert((strip.data[i]&0x81)==0);
   Scroll s;
