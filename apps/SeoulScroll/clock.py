@@ -38,13 +38,13 @@ def interval(previous, current):
     return min(MAX_INTERVAL, max(MIN_INTERVAL, seconds)), error
 
 
-def publish():
+def publish(method="seoul_sync", args=None):
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(2)
         sock.connect("/run/arduino-router.sock")
         now = datetime.now(SEOUL)
         start = now.timestamp() * 1000
-        sock.sendall(msgpack.packb([0, 1, "seoul_sync", encode(now)]))
+        sock.sendall(msgpack.packb([0, 1, method, encode(now) if args is None else args]))
         decoder = msgpack.Unpacker(max_buffer_size=4096)
         while True:
             data = sock.recv(1024)
@@ -85,3 +85,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

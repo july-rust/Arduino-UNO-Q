@@ -1,4 +1,4 @@
-# [001-2] Seoul Weather Clock · Internet Time Integration
+# [001-3] Seoul Weather Clock · Seoul Weather Integration
 
 13×8 청색 매트릭스의 두 번째부터 일곱 번째 행에 숫자 3×6, 영문 4×6 글꼴을 한 줄로 표시합니다. 글자는 위아래 한 행씩 비우며 날씨 아이콘은 폭 8~11열, 높이 8행의 영역을 사용합니다. 문자는 1열, 날짜와 요일 사이는 2열, 그 밖의 항목 사이는 5열, 반복은 13열 간격입니다.
 
@@ -31,7 +31,22 @@ docker logs --tail 5 seoul-time
 
 ![Weather icon pixels](WeatherIcons.svg)
 
-왼쪽부터 맑음 B(해), 흐림 B(구름), 비 C(우산), 눈 C(눈사람), 뇌우 A(번개), 안개 B(수평선)입니다. 이번 단계에서는 날씨와 기온 예시를 숨깁니다.
+왼쪽부터 맑음 B(해), 흐림 B(구름), 비 C(우산), 눈 C(눈사람), 뇌우 A(번개), 안개 B(수평선)입니다. 시각 다음에 아이콘과 섭씨 기온을 소수 첫째 자리까지 표시합니다. 시리얼의 @ ~ / * ! = 기호는 차례대로 이 여섯 아이콘이며 ^C는 °C입니다.
+
+[기상청 날씨누리 도시별 관측](https://www.weather.go.kr/w/obs-climate/land/city-obs.do)의 서울(108) 정시 현재일기와 기온을 사용합니다. 인증키는 필요 없습니다. 현재일기가 비면 전운량 0~2는 맑음, 3~10은 구름으로 분류합니다. 뇌우, 눈, 비, 안개 순으로 우선하며 박무와 연무도 안개로 표시합니다. 공개 HTML 형식이 바뀌면 파서 점검이 필요합니다.
+
+시계와 별도로 아래 명령으로 시작합니다. 매시 03분을 목표로 갱신하며 발표 지연 시 5분 뒤, 통신 오류 시 1~10분 간격으로 재시도합니다. 첫 수신 전이나 관측 후 90분이 지나면 다음 표시 회차부터 날씨를 생략합니다. MCU만 재시작하면 다음 전송까지 기다리거나 두 컨테이너를 다시 시작하세요.
+
+```sh
+sh apps/SeoulScroll/start-weather.sh
+docker logs --tail 5 seoul-weather
+```
+
+사용자 crontab에 한 번 추가합니다.
+
+```cron
+@reboot /bin/sh "$HOME/GitHub/Arduino-UNO-Q/apps/SeoulScroll/start-weather.sh"
+```
 
 ## Font comparison
 
@@ -68,6 +83,8 @@ Linux 사용자 RGB LED1은 wlan0 연결이 끊기면 빨간색, 연결 후 대�
 저장소 루트에서 호스트 시험을 실행합니다.
 
 ```sh
+PYTHONPATH=apps/SeoulScroll python3 tests/test_weather.py
+g++ -std=c++11 -Wall -Wextra -Werror tests/weather.cpp -o /tmp/check-weather && /tmp/check-weather
 PYTHONPATH=apps/SeoulScroll python3 tests/test_wifi_led.py
 PYTHONPATH=apps/SeoulScroll python3 tests/time_sync.py  # msgpack required
 g++ -std=c++11 -Wall -Wextra -Werror tests/clock.cpp -o /tmp/check-clock && /tmp/check-clock

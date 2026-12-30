@@ -1,12 +1,24 @@
 #include <Arduino_LED_Matrix.h>
 #include <Arduino_RouterBridge.h>
 #include "Clock.h"
+#include "Weather.h"
 #include <atomic>
 
 // The bridge worker writes only while the mailbox is empty.
 std::atomic<bool> pending{false};
 seoul::Sample sampleTime;
 seoul::Clock clockState;
+
+std::atomic<bool> weatherPending{false};
+seoul::Observation inbox{}, weather{};
+
+int setWeather(int icon,int tenths,int seconds) {
+  const seoul::Observation s{icon,tenths,seconds,millis()};
+  if (!s.valid() || weatherPending.load()) return -1;
+  inbox=s;
+  weatherPending.store(true);
+  return 1;
+}
 
 int setKst(int date,int ms) {
   const seoul::Sample s{date,ms,millis()};
@@ -37,9 +49,14 @@ void setup() {
   }
   display.begin("SYNC",fixedMs,narrowNumbers);
   while (!Bridge.provide("seoul_sync",setKst)) delay(5000);
+  while (!Bridge.provide("seoul_weather",setWeather)) delay(5000);
 }
 
 void loop() {
+  if (weatherPending.load()) {
+    weather=inbox;
+    weatherPending.store(false);
+  }
   if (pending.load()) {
     clockState.receive(sampleTime);
     pending.store(false);
@@ -60,6 +77,7 @@ void loop() {
   if (!display.showingLabel() && display.position()+1==display.period()) {
     char line[32];
     clockState.format(now,line);
+    weather.append(now,line);
     display.replace(line,narrowNumbers);
     Serial.println(line);
   }
@@ -81,3 +99,4 @@ void loop() {
   }
   if (!display.showingLabel()) { startMs=now; previousSpeed=speed; previousSteps=display.period(); }
 }
+
