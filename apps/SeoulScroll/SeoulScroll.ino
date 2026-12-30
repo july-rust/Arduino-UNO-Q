@@ -72,10 +72,12 @@ void loop() {
                previousSpeed,previousSteps,unsigned(now-startMs));
       Serial.println(line);
     }
-    // Active-low speed indicator: green, cyan, blue, magenta.
-    digitalWrite(LED3_R,speed==160?LOW:HIGH);
-    digitalWrite(LED3_G,speed<=120?LOW:HIGH);
-    digitalWrite(LED3_B,speed>=120?LOW:HIGH);
+    if (!fixedMs) {
+      // Active-low speed indicator: green, cyan, blue, magenta.
+      digitalWrite(LED3_R,speed==160?LOW:HIGH);
+      digitalWrite(LED3_G,speed<=120?LOW:HIGH);
+      digitalWrite(LED3_B,speed>=120?LOW:HIGH);
+    }
   }
   if (!display.showingLabel()) { startMs=now; previousSpeed=speed; previousSteps=display.period(); }
 }

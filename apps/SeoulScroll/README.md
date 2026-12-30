@@ -49,15 +49,26 @@ SeoulScroll.ino에서 설정을 변경한 후 다시 빌드합니다.
 | narrowNumbers | true | 숫자 3열, 영문 4열 |
 | brightness | 5 | 청색 매트릭스의 3비트 밝기. 0은 소등, 1~6은 단계별 조광, 7은 기존 비트맵 출력 |
 
-[Arduino UNO Q 설명서](https://docs.arduino.cc/tutorials/uno-q/user-manual)의 Dimmable LEDs를 참고하세요. 밝기 코드는 실측 광량 비율과 다를 수 있습니다. 별도 RGB LED3은 녹색, LED4는 꺼집니다.
+[Arduino UNO Q 설명서](https://docs.arduino.cc/tutorials/uno-q/user-manual)의 Dimmable LEDs를 참고하세요. 밝기 코드는 실측 광량 비율과 다를 수 있습니다. 고정 속도에서 LED3과 LED4는 꺼집니다. 속도 비교 모드에서는 LED3이 속도를 표시합니다.
 
 fixedMs를 0으로 변경하면 기존 100, 120, 140, 160 ms 비교 모드가 실행됩니다. 속도 숫자는 1.6초간 표시됩니다.
+
+## Wi-Fi status
+
+Linux 사용자 RGB LED1은 wlan0 연결이 끊기면 빨간색, 연결 후 대기 중에는 초록색입니다. 100 ms마다 송수신 패킷 수를 비교하고 통신이 이어지면 초록색을 100 ms 끄고 100 ms 켭니다. 단발 패킷도 한 번 꺼졌다가 복귀합니다. 운영체제의 백그라운드 트래픽도 포함합니다. Wi-Fi 연결은 carrier와 operstate로 판단하며 외부 인터넷 접속 가능 여부는 검사하지 않습니다.
+
+시계와 독립적으로 동작합니다. 기존 시간 동기화 항목을 유지하고 사용자 crontab에 아래 한 줄을 추가합니다.
+
+```cron
+@reboot /usr/bin/flock -n -F "$HOME/.seoul-wifi.lock" /usr/bin/python3 "$HOME/GitHub/Arduino-UNO-Q/apps/SeoulScroll/wifi_led.py"
+```
 
 ## Verification
 
 저장소 루트에서 호스트 시험을 실행합니다.
 
 ```sh
+PYTHONPATH=apps/SeoulScroll python3 tests/test_wifi_led.py
 PYTHONPATH=apps/SeoulScroll python3 tests/time_sync.py  # msgpack required
 g++ -std=c++11 -Wall -Wextra -Werror tests/clock.cpp -o /tmp/check-clock && /tmp/check-clock
 g++ -std=c++11 -Wall -Wextra -Werror tests/scroll.cpp -o /tmp/check-scroll && /tmp/check-scroll
