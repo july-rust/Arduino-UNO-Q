@@ -28,3 +28,17 @@ arduino-cli compile -b arduino:zephyr:unoq "${libs[@]}" apps/SeoulScroll
 ```
 
 속도 비교 빌드에는 `--build-property compiler.cpp.extra_flags=-DSCROLL_COMPARE`를 추가합니다. 첫 바퀴 60 ms 이후 40, 50, 60, 70, 80 ms를 각 한 바퀴씩 표시하고 80 ms로 유지합니다. 기본 빌드는 처음부터 80 ms로 유지합니다. `arduino-app-cli monitor`에서 SCROLL 행의 주기, 이동 수, 총 시간, 최소 및 최대 간격을 확인합니다. 이 값은 MCU의 프레임 제출 시점 기준입니다.
+
+## Board test · 2026-12-30 KST
+
+UNO Q, Arduino Zephyr 1.1.0, Arduino_LED_Matrix 0.1.3. 비교 빌드의 MCU 시리얼 로그에서 한 바퀴(161열)씩 측정했습니다.
+
+| 설정 (ms/열) | 최소–최대 (ms) | 한 바퀴 (ms) |
+| ---: | ---: | ---: |
+| 40 | 39–41 | 6440 |
+| 50 | 49–51 | 8051 |
+| 60 | 59–61 | 9659 |
+| 70 | 69–71 | 11270 |
+| 80 | 79–81 | 12880 |
+
+표시 기본값은 사용자 선택에 따라 80 ms/열입니다. 이 시험은 스크롤 주기를 확인하며 광학적 깜빡임이나 LED 주사 주파수를 측정하지 않습니다.
