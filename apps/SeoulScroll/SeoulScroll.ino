@@ -2,48 +2,38 @@
 #include <Arduino_RouterBridge.h>
 #include "Scroll.h"
 
-constexpr uint32_t SCROLL_INTERVAL_MS = 80;
-constexpr char demo[] = "2026-12-30 12:34 SUNNY -3.5^C";
 Arduino_LED_Matrix matrix;
-seoul::Scroll scroll;
-uint32_t interval = SCROLL_INTERVAL_MS;
-uint32_t started, previous, shortest = UINT32_MAX, longest;
-unsigned cycles;
+seoul::Scroll display;
+uint32_t pageStart;
 
 void setup() {
   Serial.begin(115200);
   matrix.begin();
-  scroll.queue(demo);
+  for (auto pin : {LED3_R,LED3_G,LED3_B,LED4_R,LED4_G,LED4_B}) {
+    pinMode(pin,OUTPUT);
+    digitalWrite(pin,HIGH);
+  }
+  // Fixed display fixture. No network or local observation in this stage.
+  const unsigned year=2026, month=12, day=30;
+  char date[20];
+  snprintf(date,sizeof date,"%04u-%02u-%02u %s",year,month,day,seoul::weekday(year,month,day));
+  display.begin(date,"12:34","-3.5^C","SUNNY");
 }
 
 void loop() {
-  uint32_t now = millis();
-  if (!scroll.tick(now, interval)) {
-    yield();
-    return;
-  }
-  auto& current = scroll.frame();
-  matrix.renderBitmap(current.pixels, 8, 13);
-  if (cycles) {
-    uint32_t dt = now - previous;
-    if (dt < shortest) shortest = dt;
-    if (dt > longest) longest = dt;
-  }
-  previous = now;
-  if (scroll.position() != 0) return;
-  if (cycles) {
-    char line[100];
-    snprintf(line, sizeof(line), "SCROLL cycle=%u ms=%u steps=%u total=%u min=%u max=%u",
-             cycles, unsigned(interval), scroll.period(), unsigned(now-started),
-             unsigned(shortest), unsigned(longest));
-    Serial.println(line);
-  }
-  started = now;
-  shortest = UINT32_MAX;
-  longest = 0;
-#ifdef SCROLL_COMPARE
-  constexpr uint32_t speeds[] = {60,40,50,60,70,80};
-  interval = cycles < 6 ? speeds[cycles] : SCROLL_INTERVAL_MS;
-#endif
-  ++cycles;
+  const uint32_t now=millis();
+  if (!display.tick(now)) { yield(); return; }
+  auto& current=display.frame();
+  matrix.renderBitmap(current.pixels,8,13);
+  if (display.position()!=0) return;
+  const bool weather=display.weatherPage();
+  // Active low. LED3 marks the clock, LED4 represents sunshine.
+  digitalWrite(LED3_G,weather?HIGH:LOW);
+  digitalWrite(LED4_R,weather?LOW:HIGH);
+  digitalWrite(LED4_G,weather?LOW:HIGH);
+  char logLine[100];
+  snprintf(logLine,sizeof logLine,"ROWS %s steps=%u previous_ms=%u",
+           weather?"TEMP/SUNNY":"WED/TIME",display.durationSteps(),unsigned(now-pageStart));
+  pageStart=now;
+  Serial.println(logLine);
 }

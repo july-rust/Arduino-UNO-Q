@@ -4,47 +4,40 @@
 #include <cstdio>
 using namespace seoul;
 int main() {
-  Strip strip{};
-  assert(strip.build("1: 0") && strip.size == 15);
-  assert(strip.data[3]==0 && strip.data[4]==36 && strip.data[10]==62);
-  for (unsigned i=5; i<10; ++i) assert(strip.data[i]==0);
-  assert(strip.build("2026-12-30 12:34 SUNNY -3.5^C"));
-  assert(strip.size+width==161);
-  printf("Demo: %u steps\n",strip.size+width);
-  for (unsigned ms=40; ms<=80; ms+=10) {
-    Scroll demo;
-    assert(demo.queue("2026-12-30 12:34 SUNNY -3.5^C"));
-    for (unsigned step=0; step<=161; ++step) {
-      assert(demo.tick(step*ms,ms));
-      assert(demo.position()==step%161);
-      for (int x=0; x<width; ++x) {
-        int column=int(step%161)+x-width;
-        int bits=column>=0 && unsigned(column)<strip.size ? strip.data[column] : 0;
-        for (int y=0; y<height; ++y)
-          assert(demo.frame().pixels[y][x]==((bits>>y)&1));
+  Scroll s;
+  assert(!s.tick(0));
+  assert(!strcmp(weekday(2026,12,30),"WED"));
+  assert(!strcmp(weekday(2024,2,29),"THU"));
+  assert(!strcmp(weekday(2000,1,1),"SAT"));
+  Strip check;
+  for (int d=1;d<=7;++d) assert(check.build(weekday(2026,12,d),upper));
+  assert(s.begin("2026-12-30 WED","12:34","-3.5^C","SUNNY"));
+  assert(!s.begin("?",nullptr,nullptr,nullptr));
+  char overflow[101];
+  memset(overflow,'0',100); overflow[100]=0;
+  assert(!check.build(overflow,upper));
+  uint32_t now=UINT32_MAX-20;
+  assert(s.tick(now));
+  for (int page=0;page<4;++page) {
+    const unsigned n=s.durationSteps();
+    printf("%s %u steps %u ms\n",s.weatherPage()?"Weather":"Clock",n,n*interval);
+    assert(s.weatherPage()==bool(page%2));
+    assert(n==(page%2?48:58));
+    for (unsigned i=0;i<n;++i) {
+      Frame old=s.frame();
+      unsigned top=0,bottom=0;
+      for (int x=0;x<13;++x) {
+        assert(!old.pixels[4][x]);
+        for (int y=0;y<4;++y) top+=old.pixels[y][x];
+        for (int y=5;y<8;++y) bottom+=old.pixels[y][x];
       }
+      assert(top && bottom);
+      now+=interval;
+      assert(!s.tick(now-1) && s.tick(now));
+      if (i+1<n) for (int y=0;y<8;++y) for (int x=0;x<12;++x)
+        assert(old.pixels[y][x+1]==s.frame().pixels[y][x]);
     }
-    Scroll s;
-    uint32_t t = UINT32_MAX-22;
-    assert(!s.tick(t,ms) && !s.queue(nullptr) && !s.queue("  "));
-    assert(s.queue("1") && !s.tick(t,0) && s.tick(t,ms));
-    assert(s.period()==16 && s.queue("0") && !s.queue("?"));
-    char overflow[100];
-    memset(overflow,'8',99); overflow[99]=0;
-    assert(!s.queue(overflow));
-    Frame zero{};
-    assert(!memcmp(&s.frame(),&zero,sizeof zero));
-    for (int i=1; i<=16; ++i) {
-      Frame prev=s.frame();
-      t+=ms;
-      assert(!s.tick(t-1,ms) && s.tick(t,ms));
-      for (int y=0;y<height;++y) {
-        for (int x=1;x<width;++x) assert(prev.pixels[y][x]==s.frame().pixels[y][x-1]);
-        if (i==1) assert(s.frame().pixels[y][12]==((66>>y)&1));
-      }
-    }
-    assert(s.period()==18 && !memcmp(&s.frame(),&zero,sizeof zero));
-    assert(s.tick(t+ms*4,ms) && s.position()==1 && !s.tick(t+ms*4,ms));
   }
+  assert(s.tick(now+500) && s.position()==1 && !s.tick(now+500));
   puts("PASS");
 }

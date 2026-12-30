@@ -1,23 +1,25 @@
-# [001-1] LED Matrix & Scroll Engine
+# [001-1] Seoul Weather Clock · Two-row display
 
-UNO Q 내장 13×8 매트릭스에 고정 시험 문구 **2026-12-30 12:34 SUNNY -3.5°C**를 표시합니다. 날짜, 시각, 날씨, 기온은 모두 예시입니다. 인터넷 연결과 센서는 사용하지 않습니다.
+UNO Q의 13×8 청색 매트릭스에 두 줄을 동시에 표시합니다. 아래 값은 글꼴과 스크롤 시험용 예시이며 실시간 정보는 아직 연결하지 않았습니다.
 
-## Display
+| 화면 | 위 4행 | 아래 3행 | RGB 표시 | 시간 |
+| --- | --- | --- | --- | --- |
+| 날짜와 시간 | 2026-12-30 WED | 12:34 | LED3 녹색 | 4.64초 |
+| 기온과 날씨 | -3.5°C | SUNNY | LED4 노란색 | 3.84초 |
 
-- 기본 80 ms/열, 오른쪽에서 왼쪽으로 한 열씩 이동합니다. 161열 한 바퀴는 12.88초입니다.
-- 최대 5×7 가변폭 글꼴이며 `^`는 도 기호입니다. 문자 사이 1열, 공백으로 구분한 항목 사이 5열, 반복 사이 13열을 비웁니다.
-- `queue()`와 `tick()`은 같은 루프에서 호출합니다. 최대 384열까지 미리 변환하며 잘못된 입력은 기존 예약을 유지합니다. 새 문구는 다음 바퀴에서 교체합니다.
-- 두 프레임을 번갈아 작성해 완성된 화면만 전달합니다. millis()의 차로 주기를 계산하며 두 주기 이상 지연되면 한 열만 이동하고 기준 시각을 다시 잡습니다.
+가운데 한 행은 비우고 각 줄을 80 ms마다 한 열씩 왼쪽으로 이동합니다. 짧은 줄은 같은 화면에서 독립적으로 반복합니다. 두 화면은 8.48초 주기로 교대합니다. 요일은 그레고리력 날짜에서 계산합니다. 윗줄의 ^는 도 기호입니다. 아랫줄의 초소형 글꼴은 현재 시험 문구에 필요한 문자만 지원합니다.
+
+[UNO Q 자료 5장](https://docs.arduino.cc/resources/datasheets/ABX00162-ABX00173-datasheet.pdf)에서 매트릭스와 별도 RGB LED 사양을 확인할 수 있습니다. LED1과 LED2는 변경하지 않습니다.
 
 ## Verification
 
-저장소 루트에서 호스트 회귀 시험을 실행합니다.
+저장소 루트에서 회귀 시험을 실행합니다.
 
 ```sh
 g++ -std=c++11 -Wall -Wextra -Werror tests/scroll.cpp -o /tmp/check-scroll && /tmp/check-scroll
 ```
 
-UNO Q의 Bash에서 Arduino Zephyr 1.1.0 및 설치된 RouterBridge 라이브러리를 사용합니다.
+UNO Q에서 Arduino Zephyr 1.1.0과 설치된 RouterBridge를 사용해 빌드합니다.
 
 ```bash
 libs=()
@@ -27,18 +29,6 @@ done
 arduino-cli compile -b arduino:zephyr:unoq "${libs[@]}" apps/SeoulScroll
 ```
 
-속도 비교 빌드에는 `--build-property compiler.cpp.extra_flags=-DSCROLL_COMPARE`를 추가합니다. 첫 바퀴 60 ms 이후 40, 50, 60, 70, 80 ms를 각 한 바퀴씩 표시하고 80 ms로 유지합니다. 기본 빌드는 처음부터 80 ms로 유지합니다. `arduino-app-cli monitor`에서 SCROLL 행의 주기, 이동 수, 총 시간, 최소 및 최대 간격을 확인합니다. 이 값은 MCU의 프레임 제출 시점 기준입니다.
+시리얼 로그의 ROWS는 전환한 화면, previous_ms는 직전 화면의 유지 시간입니다. 첫 행은 시작 시점입니다.
 
-## Board test · 2026-12-30 KST
-
-UNO Q, Arduino Zephyr 1.1.0, Arduino_LED_Matrix 0.1.3. 비교 빌드의 MCU 시리얼 로그에서 한 바퀴(161열)씩 측정했습니다.
-
-| 설정 (ms/열) | 최소–최대 (ms) | 한 바퀴 (ms) |
-| ---: | ---: | ---: |
-| 40 | 39–41 | 6440 |
-| 50 | 49–51 | 8051 |
-| 60 | 59–61 | 9659 |
-| 70 | 69–71 | 11270 |
-| 80 | 79–81 | 12880 |
-
-표시 기본값은 사용자 선택에 따라 80 ms/열입니다. 이 시험은 스크롤 주기를 확인하며 광학적 깜빡임이나 LED 주사 주파수를 측정하지 않습니다.
+[이전 한 줄 버전 및 속도 측정 기록](https://github.com/july-rust/Arduino-UNO-Q/tree/041958bbd3e3dd794940283c751334473b29929f/apps/SeoulScroll)
