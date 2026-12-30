@@ -1,16 +1,19 @@
+import json
 from datetime import datetime, timedelta
 from weather import parse, classify, remaining
 
-page = ('<tr><td><a href="city-obs.do?tm=2026.12.30.21:00&amp;stn=108">서 울</a></td>'
-        '<td>맑 음</td><td>16.5</td><td>0</td><td>0</td><td>-0.9</td><td>-5.5</td></tr>')
+item = dict(naverRgnCd="09650106", lareaNm="서울특별시", mareaNm="서초구", sareaNm="잠원동",
+            aplYmd="20261230", aplTm="21", tmpr=-0.9, wetrTxt="맑음")
+page = json.dumps(item)
 stamp, icon, temp = parse(page)
 assert (icon, temp) == (0, -9)
 assert remaining(stamp, stamp + timedelta(seconds=77)) == 5323
 for i, name in enumerate(("맑음", "구름많음", "약한비", "진눈깨비", "뇌우", "박무")):
     assert classify(name, "") == i
 assert classify("", "8") == 1
-for bad in (page.replace("108", "109"), page.replace("-0.9", "&nbsp;"),
-            page.replace("-0.9", "99.9"), page.replace("맑 음", "unknown")):
+for change in (dict(naverRgnCd="09650107"), dict(tmpr=None), dict(tmpr=99.9),
+               dict(wetrTxt="unknown"), dict(aplTm="25"), dict(sareaNm="다른동")):
+    bad = json.dumps({**item, **change})
     try:
         parse(bad)
     except ValueError:
@@ -28,14 +31,16 @@ from io import BytesIO
 import weather
 
 
-class Fragments(BytesIO):
-    def read1(self, size):
-        return super().read1(7)
-
-
-stream = Fragments(("prefix" + page + "unused" * 1000).encode())
-with patch.object(weather, "urlopen", return_value=stream):
+document = json.dumps({"hourly": [{"tmpr": 12}], "cpName": "KMA", "nowFcast": item})
+with patch.object(weather, "urlopen", return_value=BytesIO(document.encode())):
     assert parse(weather.fetch()) == (stamp, 0, -9)
+for wrong in (document.replace("KMA", "other"), document.replace("nowFcast", "forecast")):
+    try:
+        weather.extract(wrong)
+    except ValueError:
+        continue
+    else:
+        raise AssertionError("wrong provider or forecast")
 with patch.object(weather, "connected", side_effect=[True, False, True]), \
         patch.object(weather.time, "sleep") as sleep:
     weather.wait_online(60)
