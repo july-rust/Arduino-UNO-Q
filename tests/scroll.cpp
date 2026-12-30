@@ -10,7 +10,15 @@ int main() {
   assert(!strcmp(weekday(2024,2,29),"THU"));
   Strip strip;
   for (int d=1;d<=7;++d) assert(strip.build(weekday(2026,12,d)));
-  const char* demo="2026-12-30 WED 12:34 SUNNY -3.5^C";
+  const char* demo="2026-12-30 WED 12:34 @ -3.5^C";
+  for (const auto& icon:icons) {
+    char token[]={icon.token,0};
+    assert(strip.build(token) && strip.size==8);
+    for(int x=0;x<8;++x) for(int y=0;y<8;++y)
+      assert(((strip.data[x]>>y)&1)==((icon.rows[y]>>(7-x))&1));
+  }
+  assert(strip.build("2026-12-30 WED 12:34 -3.5^C",true));
+  for(unsigned i=0;i<strip.size;++i) assert((strip.data[i]&0x81)==0);
   Scroll s;
   assert(!s.tick(0) && s.begin(demo) && strip.build(demo));
   assert(!s.begin("?") && !s.begin(nullptr));
@@ -31,7 +39,7 @@ int main() {
         int i=int(step)+x-12;
         unsigned col=i>=0 && unsigned(i)<strip.size ? strip.data[i] : 0;
         for (int y=0;y<8;++y) assert(s.frame().pixels[y][x]==((col>>y)&1));
-        assert(!s.frame().pixels[0][x] && !s.frame().pixels[7][x]);
+
       }
       now+=speed;
     }

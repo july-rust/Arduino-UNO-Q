@@ -22,8 +22,8 @@ void setup() {
   }
   const unsigned year=2026, month=12, day=30;
   char demo[64];
-  snprintf(demo,sizeof demo,"%04u-%02u-%02u %s 12:34 SUNNY -3.5^C",
-           year,month,day,seoul::weekday(year,month,day));
+  snprintf(demo,sizeof demo,"%04u-%02u-%02u %s 12:34 %c -3.5^C",
+           year,month,day,seoul::weekday(year,month,day),seoul::Sun);
   display.begin(demo,fixedMs,narrowNumbers);
 }
 

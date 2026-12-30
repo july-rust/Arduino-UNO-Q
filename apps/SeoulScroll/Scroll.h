@@ -33,6 +33,18 @@ inline const char* weekday(unsigned year,unsigned month,unsigned day) {
   return names[(year+year/4-year/100+year/400+offsets[month-1]+day)%7];
 }
 
+// Weather tokens are internal. Each row is one byte, leftmost LED first.
+enum Weather : char { Sun='@', Cloud='~', Rain='/', Snow='*', Storm='!', Fog='=' };
+struct Icon { Weather token; uint8_t rows[8]; };
+constexpr Icon icons[]={
+  {Sun,   {0x18,0x42,0x18,0xa5,0xa5,0x18,0x42,0x18}},
+  {Cloud, {0x00,0x18,0x24,0x62,0x81,0x81,0x7e,0x00}},
+  {Rain,  {0x38,0x44,0x82,0x7e,0x00,0x2a,0x54,0x00}},
+  {Snow,  {0x10,0x54,0x38,0xfe,0x38,0x54,0x10,0x00}},
+  {Storm, {0x38,0x44,0x82,0x7e,0x10,0x3c,0x08,0x10}},
+  {Fog,   {0x00,0x7c,0x00,0x3f,0x00,0xfc,0x00,0x00}}
+};
+
 struct Strip {
   uint8_t data[256]{};
   unsigned size=0;
@@ -45,11 +57,22 @@ struct Strip {
       const Glyph* g=nullptr;
       for (const auto& item:font) if (item.code==*text) { g=&item; break; }
       if (narrow && *text>='0' && *text<='9') g=&narrowDigits[*text-'0'];
-      if (!g) return false;
+      const Icon* icon=nullptr;
+      for (const auto& item:icons) if (item.token==*text) icon=&item;
+      if (!g && !icon) return false;
       unsigned gap=size ? (field?5:1) : 0;
-      if (size+gap+4>sizeof data) return false;
+      if (size+gap+(icon?8:4)>sizeof data) return false;
       for (unsigned i=0;i<gap;++i) data[size++]=0;
       field=false;
+      if (icon) {
+        for (int bit=128;bit;bit>>=1) {
+          uint8_t col=0;
+          for (unsigned y=0;y<8;++y)
+            if (icon->rows[y]&bit) col|=1u<<y;
+          data[size++]=col;
+        }
+        continue;
+      }
       for (int bit=8;bit;bit>>=1) {
         uint8_t col=0;
         for (unsigned y=0;y<6;++y)
