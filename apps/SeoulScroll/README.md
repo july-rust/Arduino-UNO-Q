@@ -1,8 +1,8 @@
-# [001-3] Seoul Weather Clock · Seoul Weather Integration
+# [001-4] Seoul Weather Clock · Final Integration & Verification
 
 13×8 청색 매트릭스의 두 번째부터 일곱 번째 행에 숫자 3×6, 영문 4×6 글꼴을 한 줄로 표시합니다. 글자는 위아래 한 행씩 비우며 날씨 아이콘은 폭 8~11열, 높이 8행의 영역을 사용합니다. 문자는 1열, 날짜와 요일 사이는 2열, 그 밖의 항목 사이는 5열, 반복은 13열 간격입니다.
 
-표시 예시는 **2026-12-30 WED 17:08**입니다. 날짜와 요일은 서울 기준이며 24시간제로 표시합니다. MCU가 자체 시계를 진행하며 매 회차의 마지막 빈 화면에서 다음 문구를 준비합니다. 분이 바뀌는 순간에는 진행 중인 문구를 끝까지 표시합니다.
+표시 예시는 **2026-12-30 WED 21:28 ☀ 0.9°C**입니다. 날짜와 요일은 서울 기준이며 24시간제로 표시합니다. MCU가 자체 시계를 진행하며 매 회차의 마지막 빈 화면에서 다음 문구를 준비합니다. 분이 바뀌는 순간에는 진행 중인 문구를 끝까지 표시합니다.
 
 ## Time source
 
@@ -60,7 +60,7 @@ SeoulScroll.ino에서 설정을 변경한 후 다시 빌드합니다.
 
 | 설정 | 기본값 | 동작 |
 | --- | --- | --- |
-| fixedMs | 80 | 80 ms/열, 초당 12.5열, 88열 기준 7.04초 |
+| fixedMs | 80 | 80 ms/열, 초당 12.5열, 시계만 88열 7.04초, 위 표시 예시 125열 10.00초 |
 | narrowNumbers | true | 숫자 3열, 영문 4열 |
 | brightness | 5 | 청색 매트릭스의 3비트 밝기. 0은 소등, 1~6은 단계별 조광, 7은 기존 비트맵 출력 |
 
@@ -80,16 +80,13 @@ Linux 사용자 RGB LED1은 wlan0 연결이 끊기면 빨간색, 연결 후 대�
 
 ## Verification
 
-저장소 루트에서 호스트 시험을 실행합니다.
+저장소 루트에서 Python 3, msgpack, Asia/Seoul 시간대 데이터와 g++가 준비된 호스트로 실행합니다.
 
 ```sh
-PYTHONPATH=apps/SeoulScroll python3 tests/test_weather.py
-g++ -std=c++11 -Wall -Wextra -Werror tests/weather.cpp -o /tmp/check-weather && /tmp/check-weather
-PYTHONPATH=apps/SeoulScroll python3 tests/test_wifi_led.py
-PYTHONPATH=apps/SeoulScroll python3 tests/time_sync.py  # msgpack required
-g++ -std=c++11 -Wall -Wextra -Werror tests/clock.cpp -o /tmp/check-clock && /tmp/check-clock
-g++ -std=c++11 -Wall -Wextra -Werror tests/scroll.cpp -o /tmp/check-scroll && /tmp/check-scroll
+sh tests/verify.sh
 ```
+
+Python 3종과 C++ 4종을 실행합니다. 통합 시험은 SYNC 상태에서 시각을 수신한 뒤 연말 자정, 날씨 만료, 영하 기온 재수신을 순서대로 재현합니다. 마지막 빈 프레임에서 문구 길이가 바뀌어도 80 ms 간격을 유지하는지 확인합니다.
 
 UNO Q의 Bash에서 Arduino Zephyr 1.1.0과 설치된 RouterBridge를 사용해 빌드합니다.
 
@@ -102,3 +99,26 @@ arduino-cli compile -b arduino:zephyr:unoq "${libs[@]}" apps/SeoulScroll
 ```
 
 시리얼 로그의 CENTER 행은 직전에 마친 문구의 열 간격, 전체 이동 수, 경과 시간(ms)입니다. 속도 안내 시간은 제외합니다.
+
+### UNO Q verification · 2026-12-30 KST
+
+실행 소스는 `4228782`입니다. 001-4에서는 시험과 문서만 변경했습니다.
+
+| 항목 | 확인 결과 |
+| --- | --- |
+| UNO Q 빌드 | 프로그램 91,172 B, 전역 변수 38,396 B |
+| 인터넷 시각 | NTP 동기화 확인. 21:20:59 상대 오차 −117.73 ms, 21:28:47 상대 오차 −459.81 ms. 다음 보정 간격은 각각 468초와 497초 |
+| 서울 108 | 21시 맑음 0.9 °C 응답 확인. MCU 시리얼에서 21:28 WED, @, 0.9^C 확인 |
+| 스크롤 | 125열 × 80 ms, 연속 4회 모두 10,000 ms. 개별 프레임의 지터는 측정하지 않음 |
+| Wi-Fi | 연결 상태에서 LED1 적색 0, 녹색 1 확인. 끊김과 점멸은 호스트 시험으로 검증 |
+| 자동 시작 | cron과 Docker 활성화, 시간·날씨·Wi-Fi 세 항목 등록 및 실행 확인. 전원 재인가 후 독립 기동은 미측정 |
+
+다시 확인할 때는 보드에서 아래 명령을 실행합니다. 모니터는 Ctrl+C로 종료합니다.
+
+```sh
+timedatectl show -p NTPSynchronized
+docker logs --tail 3 seoul-time
+docker logs --tail 3 seoul-weather
+crontab -l | grep SeoulScroll
+arduino-app-cli monitor
+```
