@@ -59,15 +59,22 @@ def publish(method="seoul_sync", args=None):
                 return ((start + end) / 2, reply[3], end - start)
 
 
+def synchronized():
+    try:
+        return 0 <= time.time() - SYNC.stat().st_mtime < 7200
+    except OSError:
+        return False
+
+
 def main():
     previous = None
     retry = 5
     while True:
         try:
             now = datetime.now(SEOUL)
-            if not (2020 <= now.year < 2100 and
-                    0 <= now.timestamp() - SYNC.stat().st_mtime < 7200):
-                raise OSError("Waiting for a recent NTP sample")
+            if not (2020 <= now.year <= 2099 and synchronized()):
+                time.sleep(1 if previous is None else 5)
+                continue
             sample = publish()
             delay, error = interval(previous, sample) if previous else (CALIBRATE, None)
             drift = "initial" if error is None else f"error={error:+.2f}ms"
@@ -85,4 +92,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

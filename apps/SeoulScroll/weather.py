@@ -5,9 +5,11 @@ from datetime import datetime, timedelta
 from html import unescape
 from urllib.request import urlopen
 
-from clock import SEOUL, publish
+from pathlib import Path
 
-URL = "https://www.weather.go.kr/w/obs-climate/land/city-obs.do"
+from clock import SEOUL, publish, synchronized
+
+URL = "https://www.weather.go.kr/w/weather/land/city-obs.do"
 MAX_AGE = 5400
 
 
@@ -48,24 +50,88 @@ def remaining(observed, now):
     return int(MAX_AGE - age)
 
 
-def main():
-    retry = 60
+CACHE = Path("/cache/seoul.html")
+WLAN = Path("/wlan")
+
+
+def fetch():
+    # Stop after the complete Seoul row, avoiding the rest of the national table.
+    with urlopen(URL, timeout=8) as response:
+        data = bytearray()
+        while len(data) < 2000000:
+            block = response.read1(8192)
+            if not block:
+                break
+            data.extend(block)
+            pos = data.find(b'stn=108"')
+            if pos < 0:
+                pos = data.find(b"stn=108&")
+            if pos >= 0:
+                start = data.rfind(b"<tr", 0, pos)
+                end = data.find(b"</tr>", pos)
+                if start >= 0 and end >= 0:
+                    return data[start:end+5].decode("utf-8")
+        # Preserve the full parser for variations in tag capitalization.
+        return data.decode("utf-8")
+
+
+def deliver(row, source):
+    observed, icon, temp = parse(row)
+    now = datetime.now(SEOUL)
+    ttl = remaining(observed, now)
+    publish("seoul_weather", [icon, temp, ttl])
+    print(f"{source} 108 {observed.isoformat()} {'@~/*!='[icon]} {temp/10:.1f} C "
+          f"ack ttl={ttl}s", flush=True)
+    return max(300, int((observed + timedelta(hours=1, minutes=3) - now).total_seconds()))
+
+
+def connected():
+    try:
+        return (WLAN / "operstate").read_text().strip() == "up"
+    except OSError:
+        return False
+
+
+def wait_online(seconds):
+    deadline = time.monotonic() + seconds
+    lost = False
     while True:
+        if not connected():
+            lost = True
+        elif lost or time.monotonic() >= deadline:
+            return
+        time.sleep(1)
+
+
+def main():
+    while not synchronized():
+        time.sleep(1)
+    try:
+        deliver(CACHE.read_text(), "Cache")
+    except FileNotFoundError:
+        pass
+    except Exception as exc:
+        print(f"Cache skipped: {exc}", flush=True)
+    retry = 5
+    while True:
+        wait_online(0)
         try:
-            with urlopen(URL, timeout=12) as response:
-                observed, icon, temp = parse(response.read(2000000).decode("utf-8"))
-            now = datetime.now(SEOUL)
-            ttl = remaining(observed, now)
-            publish("seoul_weather", [icon, temp, ttl])
-            due = observed + timedelta(hours=1, minutes=3)
-            delay = max(300, int((due - now).total_seconds()))
-            print(f"KMA 108 {observed.isoformat()} {'@~/*!='[icon]} {temp/10:.1f} C "
-                  f"ack ttl={ttl}s next={delay}s", flush=True)
-            retry = 60
+            started = time.monotonic()
+            row = fetch()
+            delay = deliver(row, "KMA")
+            print(f"Fetch {time.monotonic()-started:.2f}s next={delay}s", flush=True)
+            retry = 5
         except Exception as exc:
-            delay = retry
-            retry = min(600, retry * 2)
-            print(f"Weather retry in {delay}s: {exc}", flush=True)
+            print(f"Weather retry in {retry}s: {exc}", flush=True)
+            wait_online(retry)
+            retry = min(60, retry * 2)
+            continue
+        try:
+            tmp = CACHE.with_suffix(".tmp")
+            tmp.write_text(row)
+            tmp.replace(CACHE)
+        except OSError as exc:
+            print(f"Cache write failed: {exc}", flush=True)
         time.sleep(delay)
 
 

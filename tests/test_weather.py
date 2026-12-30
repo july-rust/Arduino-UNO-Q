@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from weather import parse, classify, remaining
 
 page = ('<tr><td><a href="city-obs.do?tm=2026.12.30.21:00&amp;stn=108">서 울</a></td>'
@@ -22,4 +22,35 @@ for age in (-1, 5400):
     except ValueError:
         continue
     raise AssertionError(age)
+
+from unittest.mock import patch
+from io import BytesIO
+import weather
+
+
+class Fragments(BytesIO):
+    def read1(self, size):
+        return super().read1(7)
+
+
+stream = Fragments(("prefix" + page + "unused" * 1000).encode())
+with patch.object(weather, "urlopen", return_value=stream):
+    assert parse(weather.fetch()) == (stamp, 0, -9)
+with patch.object(weather, "connected", side_effect=[True, False, True]), \
+        patch.object(weather.time, "sleep") as sleep:
+    weather.wait_online(60)
+    assert sleep.call_count == 2
+with patch.object(weather, "publish") as publish, patch.object(weather, "datetime") as dt:
+    dt.strptime.side_effect = datetime.strptime
+    dt.now.return_value = stamp + timedelta(seconds=5400)
+    try:
+        weather.deliver(page, "Cache")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("expired cache sent")
+    publish.assert_not_called()
+    dt.now.return_value = stamp + timedelta(seconds=77)
+    weather.deliver(page, "Cache")
+    publish.assert_called_once_with("seoul_weather", [0, -9, 5323])
 print("Weather PASS")

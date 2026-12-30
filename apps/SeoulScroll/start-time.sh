@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 # Wait for the router and Docker when launched at boot.
 until [ -S /run/arduino-router.sock ] && [ -d /run/systemd/timesync ] && docker info >/dev/null 2>&1; do
-  sleep 5
+  sleep 1
 done
 exec docker run -d --rm --name seoul-time --network none --read-only \
   --cap-drop ALL --user "$(id -u):$(stat -c %g /run/arduino-router.sock)" \
