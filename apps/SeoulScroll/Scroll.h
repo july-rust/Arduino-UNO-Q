@@ -51,19 +51,19 @@ struct Strip {
   bool build(const char* text, bool narrow=false) {
     size=0;
     if (!text) return false;
-    bool field=false;
+    unsigned field=0;
     for (; *text; ++text) {
-      if (*text==' ') { field=true; continue; }
+      if (*text==' ' || *text=='\t') { field=*text=='\t'?2:5; continue; }
       const Glyph* g=nullptr;
       for (const auto& item:font) if (item.code==*text) { g=&item; break; }
       if (narrow && *text>='0' && *text<='9') g=&narrowDigits[*text-'0'];
       const Icon* icon=nullptr;
       for (const auto& item:icons) if (item.token==*text) icon=&item;
       if (!g && !icon) return false;
-      unsigned gap=size ? (field?5:1) : 0;
+      unsigned gap=size ? (field?field:1) : 0;
       if (size+gap+(icon?icon->columns:4)>sizeof data) return false;
       for (unsigned i=0;i<gap;++i) data[size++]=0;
-      field=false;
+      field=0;
       if (icon) {
         for (unsigned bit=1u<<(icon->columns-1);bit;bit>>=1) {
           uint8_t col=0;

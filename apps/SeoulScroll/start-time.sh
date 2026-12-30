@@ -1,7 +1,11 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-exec docker run -d --name seoul-time --network none --read-only \
+# Wait for the router and Docker when launched at boot.
+until [ -S /run/arduino-router.sock ] && [ -d /run/systemd/timesync ] && docker info >/dev/null 2>&1; do
+  sleep 5
+done
+exec docker run -d --rm --name seoul-time --network none --read-only \
   --cap-drop ALL --user "$(id -u):$(stat -c %g /run/arduino-router.sock)" \
   --mount type=bind,src=/run/arduino-router.sock,dst=/run/arduino-router.sock,readonly \
   --mount type=bind,src=/run/systemd/timesync,dst=/run/systemd/timesync,readonly \

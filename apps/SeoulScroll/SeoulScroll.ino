@@ -3,13 +3,17 @@
 #include "Clock.h"
 #include <atomic>
 
-std::atomic<int> inbox{0};
+// The bridge worker writes only while the mailbox is empty.
+std::atomic<bool> pending{false};
+seoul::Sample sampleTime;
 seoul::Clock clockState;
 
-bool setKst(int value) {
-  if (!seoul::validTime(value)) return false;
-  inbox.store(value);
-  return true;
+int setKst(int date,int ms) {
+  const seoul::Sample s{date,ms,millis()};
+  if (!s.valid() || pending.load()) return -1;
+  sampleTime=s;
+  pending.store(true);
+  return int(s.tick & 0x7fffffff);
 }
 
 // Zero repeats all four trials. A positive value selects a fixed ms/column.
@@ -32,13 +36,15 @@ void setup() {
     digitalWrite(pin,HIGH);
   }
   display.begin("SYNC",fixedMs,narrowNumbers);
-  if (!Bridge.provide("seoul_time",setKst)) Serial.println("TIME bind failed");
+  while (!Bridge.provide("seoul_sync",setKst)) delay(5000);
 }
 
 void loop() {
+  if (pending.load()) {
+    clockState.receive(sampleTime);
+    pending.store(false);
+  }
   const uint32_t now=millis();
-  const int value=inbox.exchange(0);
-  if (value) clockState.receive(value,now);
   if (!display.tick(now)) { yield(); return; }
   auto& current=display.frame();
   if (brightness==7) {

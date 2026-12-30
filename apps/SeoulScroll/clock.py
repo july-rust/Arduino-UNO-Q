@@ -11,17 +11,40 @@ SEOUL = ZoneInfo("Asia/Seoul")
 SYNC = Path("/run/systemd/timesync/synchronized")
 
 
+CALIBRATE = 120
+MIN_INTERVAL = 300
+MAX_INTERVAL = 3600
+TARGET_MS = 500
+
+
 def encode(now):
     local = now.astimezone(SEOUL)
-    date = (local.year - 2000) * 10000 + local.month * 100 + local.day
-    return date * 1440 + local.hour * 60 + local.minute
+    date = local.year * 10000 + local.month * 100 + local.day
+    seconds = local.hour * 3600 + local.minute * 60 + local.second
+    return [date, seconds * 1000 + local.microsecond // 1000]
 
 
-def publish(value):
+def interval(previous, current):
+    # Estimate relative drift using round-trip midpoints. Include timing uncertainty.
+    before, tick, latency = previous
+    after, new_tick, new_latency = current
+    span = after - before
+    elapsed = (new_tick - tick) % (1 << 31)
+    error = elapsed - span
+    if span < 60000 or abs(error) > 10000:
+        return CALIBRATE, error
+    bound = abs(error) + (latency + new_latency) / 2 + 2
+    seconds = int(TARGET_MS * span / (1000 * bound))
+    return min(MAX_INTERVAL, max(MIN_INTERVAL, seconds)), error
+
+
+def publish():
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(2)
         sock.connect("/run/arduino-router.sock")
-        sock.sendall(msgpack.packb([0, 1, "seoul_time", [value]]))
+        now = datetime.now(SEOUL)
+        start = now.timestamp() * 1000
+        sock.sendall(msgpack.packb([0, 1, "seoul_sync", encode(now)]))
         decoder = msgpack.Unpacker(max_buffer_size=4096)
         while True:
             data = sock.recv(1024)
@@ -29,28 +52,35 @@ def publish(value):
                 raise ConnectionError("router closed")
             decoder.feed(data)
             for reply in decoder:
-                if reply != [1, 1, None, True]:
+                end = time.time() * 1000
+                if (len(reply) != 4 or reply[:3] != [1, 1, None]
+                        or type(reply[3]) is not int or reply[3] < 0 or end < start):
                     raise ConnectionError(str(reply))
-                return
+                return ((start + end) / 2, reply[3], end - start)
 
 
 def main():
     previous = None
+    retry = 5
     while True:
-        now = datetime.now(SEOUL)
-        if not (2020 <= now.year < 2100 and SYNC.exists()
-                and 0 <= now.timestamp() - SYNC.stat().st_mtime < 7200):
-            status = "Waiting for NTP"
-        else:
-            try:
-                publish(encode(now))
-                status = now.isoformat(timespec="minutes") + " ACK"
-            except (OSError, ValueError) as error:
-                status = f"Retry: {error}"
-        if status != previous:
-            print(status, flush=True)
-            previous = status
-        time.sleep(2)
+        try:
+            now = datetime.now(SEOUL)
+            if not (2020 <= now.year < 2100 and
+                    0 <= now.timestamp() - SYNC.stat().st_mtime < 7200):
+                raise OSError("Waiting for a recent NTP sample")
+            sample = publish()
+            delay, error = interval(previous, sample) if previous else (CALIBRATE, None)
+            drift = "initial" if error is None else f"error={error:+.2f}ms"
+            print(now.isoformat(timespec="seconds"), drift,
+                  f"rtt={sample[2]:.2f}ms next={delay}s", flush=True)
+            previous = sample
+            retry = 5
+        except (OSError, ValueError, TypeError) as exc:
+            print(f"Retry in {retry}s: {exc}", flush=True)
+            delay = retry
+            retry = min(retry * 2, 300)
+            previous = None
+        time.sleep(delay)
 
 
 if __name__ == "__main__":

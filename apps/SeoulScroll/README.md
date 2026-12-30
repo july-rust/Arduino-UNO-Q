@@ -1,14 +1,16 @@
 # [001-2] Seoul Weather Clock · Internet Time Integration
 
-13×8 청색 매트릭스의 두 번째부터 일곱 번째 행에 숫자 3×6, 영문 4×6 글꼴을 한 줄로 표시합니다. 글자는 위아래 한 행씩 비우며 날씨 아이콘은 폭 8~11열, 높이 8행의 영역을 사용합니다. 문자는 1열, 항목은 5열, 반복은 13열 간격입니다.
+13×8 청색 매트릭스의 두 번째부터 일곱 번째 행에 숫자 3×6, 영문 4×6 글꼴을 한 줄로 표시합니다. 글자는 위아래 한 행씩 비우며 날씨 아이콘은 폭 8~11열, 높이 8행의 영역을 사용합니다. 문자는 1열, 날짜와 요일 사이는 2열, 그 밖의 항목 사이는 5열, 반복은 13열 간격입니다.
 
-표시 예시는 **2026-12-30 WED 17:08**입니다. 날짜와 요일은 서울 기준이며 24시간제로 표시합니다. 시간 전달은 2초 간격이며 매 회차의 마지막 빈 화면에서 다음 문구를 준비합니다. 분이 바뀌는 순간에는 진행 중인 문구를 끝까지 표시합니다.
+표시 예시는 **2026-12-30 WED 17:08**입니다. 날짜와 요일은 서울 기준이며 24시간제로 표시합니다. MCU가 자체 시계를 진행하며 매 회차의 마지막 빈 화면에서 다음 문구를 준비합니다. 분이 바뀌는 순간에는 진행 중인 문구를 끝까지 표시합니다.
 
 ## Time source
 
-UNO Q Linux의 systemd-timesyncd가 인터넷 NTP로 맞춘 시계를 사용합니다. 시스템 시간대와 관계없이 Python이 Asia/Seoul로 변환한 뒤 Arduino Router의 로컬 소켓을 통해 MCU로 보냅니다. 전송값은 YYMMDD × 1440 + 자정 이후 분 수입니다. 지원 연도는 2020~2099입니다.
+UNO Q Linux의 systemd-timesyncd가 인터넷 NTP로 맞춘 시계를 사용합니다. 시스템 시간대와 관계없이 Python이 Asia/Seoul로 변환한 뒤 Arduino Router의 로컬 소켓을 통해 MCU로 보냅니다. 전송값은 YYYYMMDD와 자정 이후 밀리초입니다. 지원 연도는 2020~2099입니다. OS의 NTP 조회 간격은 변경하지 않습니다.
 
-부팅 후 동기화 기록이 없거나 마지막 동기화가 2시간 이상 지났을 때 전송을 보류합니다. 그 사이에는 Linux 시계로 계속 동작합니다. MCU는 초기 또는 15초 이상 수신이 없을 때 다음 회차에 SYNC를 표시하고 수신이 재개되면 자동 복귀합니다. SYNC는 통신 이상도 포함합니다.
+부팅 후 첫 NTP 동기화 기록을 확인하면 즉시 전송하고 120초 뒤 Linux와 MCU 경과 시간의 차이를 측정합니다. 이후 매 보정 시 상대 오차의 절댓값에 두 통신 왕복 시간의 평균과 2 ms를 더해 보수적으로 예측합니다. 다음 주기는 측정 구간 × 500 ms / 예측 오차이며 300~3600초 범위로 제한합니다. 목표 500 ms는 표시 지연이나 절대 시각 정확도를 보장하는 수치가 아닙니다. clock.py의 CALIBRATE, MIN_INTERVAL, MAX_INTERVAL, TARGET_MS로 조정합니다.
+
+마지막 NTP 기록이 2시간 이상 지났거나 통신에 실패하면 5초부터 최대 5분 간격으로 재시도합니다. MCU는 수신한 기준 시각부터 24시간까지 독립 동작하며 그 이후 또는 초기 수신 전에는 SYNC를 표시합니다. MCU만 리셋하면 다음 보정 때까지 SYNC가 표시될 수 있습니다.
 
 ## Run
 
@@ -19,7 +21,11 @@ sh apps/SeoulScroll/start-time.sh
 docker logs --tail 5 seoul-time
 ```
 
-중지는 `docker stop seoul-time`, 기존 컨테이너 재시작은 `docker start seoul-time`입니다. 부팅 자동 시작은 설정하지 않습니다.
+기존 버전은 먼저 docker stop seoul-time 후 docker rename seoul-time seoul-time-backup으로 보존할 수 있습니다. 새 버전은 중지 시 컨테이너가 제거되므로 재시작할 때 같은 스크립트를 실행합니다. 부팅 시 실행하려면 사용자 crontab에 다음 항목을 한 번 등록합니다. Docker와 라우터가 준비될 때까지 기다립니다.
+
+```cron
+@reboot /bin/sh "$HOME/GitHub/Arduino-UNO-Q/apps/SeoulScroll/start-time.sh"
+```
 
 ## Weather icons
 
@@ -39,7 +45,7 @@ SeoulScroll.ino에서 설정을 변경한 후 다시 빌드합니다.
 
 | 설정 | 기본값 | 동작 |
 | --- | --- | --- |
-| fixedMs | 80 | 80 ms/열, 초당 12.5열, 91열 기준 7.28초 |
+| fixedMs | 80 | 80 ms/열, 초당 12.5열, 88열 기준 7.04초 |
 | narrowNumbers | true | 숫자 3열, 영문 4열 |
 | brightness | 5 | 청색 매트릭스의 3비트 밝기. 0은 소등, 1~6은 단계별 조광, 7은 기존 비트맵 출력 |
 
@@ -52,6 +58,7 @@ fixedMs를 0으로 변경하면 기존 100, 120, 140, 160 ms 비교 모드가 �
 저장소 루트에서 호스트 시험을 실행합니다.
 
 ```sh
+PYTHONPATH=apps/SeoulScroll python3 tests/time_sync.py  # msgpack required
 g++ -std=c++11 -Wall -Wextra -Werror tests/clock.cpp -o /tmp/check-clock && /tmp/check-clock
 g++ -std=c++11 -Wall -Wextra -Werror tests/scroll.cpp -o /tmp/check-scroll && /tmp/check-scroll
 ```
