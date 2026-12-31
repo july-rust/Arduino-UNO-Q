@@ -18,7 +18,7 @@ mkdir -p "$cache"
 until [ -r /sys/class/net/wlan0/operstate ] && [ -S /run/arduino-router.sock ] && [ -d /run/systemd/timesync ] && docker info >/dev/null 2>&1; do
   sleep 1
 done
-exec docker run -d --rm --name seoul-weather --network bridge --dns 1.1.1.1 --read-only \
+exec docker run -d --rm --name seoul-weather --network bridge --dns 1.1.1.1 --dns 1.0.0.1 --read-only \
   --cap-drop ALL --user "$(id -u):$(stat -c %g /run/arduino-router.sock)" \
   --mount type=bind,src=/sys/class/net/wlan0,dst=/wlan,readonly \
   --mount type=bind,src=/run/systemd/timesync,dst=/run/systemd/timesync,readonly \
