@@ -61,7 +61,7 @@ class GuardTests(unittest.TestCase):
                 g.protect(m)
 
     def test_packet(self):
-        self.assertEqual(g.packet(72), b'\x94\x00\x2a\xa7q_power\x48')
+        self.assertEqual(g.packet(72), b'\x94\x00\x2a\xa7q_power\x91\x48')
 
 
 if __name__ == '__main__':

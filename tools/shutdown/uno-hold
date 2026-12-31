@@ -121,7 +121,7 @@ def protect(mon):
 
 
 def packet(n):
-    return bytes([148, 0, 42, 167]) + b'q_power' + bytes([n])
+    return bytes([148, 0, 42, 167]) + b'q_power' + bytes([145, n])
 
 
 def hold():
