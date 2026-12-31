@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -IS
-"""UNO Q 002-1. Only the systemd shutdown path can emit the OFF heartbeat."""
+"""UNO Q 002-2. Only the systemd shutdown path can emit the OFF heartbeat."""
 import ctypes
 import os
 from pathlib import Path
@@ -103,9 +103,9 @@ def protect(mon):
     for path in VOLUMES:
         if not os.path.ismount(path):
             continue
-        if path != '/' and subprocess.run(['/usr/bin/umount', '-n', path]).returncode == 0:
+        if path != '/' and subprocess.run(['/usr/bin/umount', '-n', path], timeout=10).returncode == 0:
             continue
-        subprocess.run(['/usr/bin/mount', '-n', '-o', 'remount,ro', path])
+        subprocess.run(['/usr/bin/mount', '-n', '-o', 'remount,ro', path], timeout=10)
     emergency = not mon.inspect(flush=True)
     if emergency:
         disks = [d for d in os.listdir('/sys/block')
@@ -125,24 +125,52 @@ def packet(n):
 
 
 def hold():
-    subprocess.run(['/usr/bin/systemctl', 'is-active', '--quiet', 'shutdown.target'], check=True)
+    subprocess.run(['/usr/bin/systemctl', 'is-active', '--quiet', 'shutdown.target'], check=True, timeout=5)
     require(not FAULT.exists(), 'storage fault latched')
     mon = Monitor()
     subprocess.run(['/usr/bin/journalctl', '--relinquish-var'], timeout=15)
     emergency = protect(mon)
     LED.write_text('1' if emergency else '0')
     Path('/run/uno-storage.mode').write_text('EMERGENCY_RO' if emergency else 'NORMAL_RO')
-    fd = os.open('/dev/ttyHS1', os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    failures = 0
+    while True:
+        require(mon.inspect(), 'lost RO state')
+        try:
+            fd = os.open('/dev/ttyHS1', os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        except OSError:
+            failures += 1
+        else:
+            try:
+                configure(fd)
+                while mon.inspect():
+                    try:
+                        heartbeat(fd)
+                    except OSError:
+                        failures += 1
+                        break
+                    failures = 0
+                else:
+                    raise RuntimeError('lost RO state')
+            finally:
+                os.close(fd)
+        require(failures < 4, 'UART unavailable')
+        time.sleep(.5)
+
+
+def configure(fd):
+    # UART is exclusively owned by this service after Router shutdown.
     tty.setraw(fd)
     attrs = termios.tcgetattr(fd)
     attrs[4] = attrs[5] = termios.B115200
     termios.tcsetattr(fd, termios.TCSANOW, attrs)
-    while mon.inspect():
-        require(os.write(fd, packet(72)) == len(packet(72)), 'short heartbeat')
-        time.sleep(.25)
-        if select.select([fd], [], [], 0)[0]:
-            os.read(fd, 4096)
-    raise RuntimeError('lost RO state')
+
+def heartbeat(fd):
+    if os.write(fd, packet(72)) != len(packet(72)):
+        raise OSError('short heartbeat')
+    time.sleep(.25)
+    if select.select([fd], [], [], 0)[0]:
+        if not os.read(fd, 4096):
+            raise OSError('UART disconnected')
 
 
 def main(action):
@@ -152,7 +180,7 @@ def main(action):
         except Exception:
             FAULT.touch()
             raise
-    elif action in ('check', 'verify', 'version', 'wait', 'cancel'):
+    elif action in ('check', 'verify', 'version', 'wait', 'cancel', 'probe'):
         if action in ('check', 'verify', 'version', 'wait'):
             mon = Monitor()
             if action == 'check':
@@ -168,7 +196,7 @@ def main(action):
             print('syncfs and storage checks OK:', *VOLUMES)
             if action == 'verify':
                 return
-        n = {'version': 73, 'wait': 71, 'cancel': 0}[action]
+        n = {'probe': 73, 'version': 73, 'wait': 71, 'cancel': 0}[action]
         with socket.socket(socket.AF_UNIX) as sock:
             sock.settimeout(3)
             sock.connect('/var/run/arduino-router.sock')

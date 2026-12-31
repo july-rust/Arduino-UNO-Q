@@ -1,0 +1,15 @@
+[Unit]
+Description=UNO Q wait for power removal
+DefaultDependencies=no
+Requires=shutdown.target umount.target final.target
+After=shutdown.target umount.target final.target arduino-router.service
+Conflicts=arduino-router.service
+FailureAction=none
+SuccessAction=none
+
+[Service]
+Type=simple
+ExecStart=/usr/local/libexec/uno-hold hold
+StandardOutput=null
+StandardError=journal
+Restart=no

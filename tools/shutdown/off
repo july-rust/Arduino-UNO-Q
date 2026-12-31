@@ -1,0 +1,131 @@
+#!/usr/bin/python3 -IS
+"""UNO Q shutdown controller. No poweroff or reboot fallback."""
+import fcntl
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+HELPER = '/usr/local/libexec/uno-hold'
+UNIT = 'uno-hold.service'
+ROUTER = 'arduino-router.service'
+CONF = Path('/run/systemd/system/arduino-router.service.d/99-uno-off.conf')
+BODY = '[Service]\nExecStopPost=\n'
+PENDING = Path('/run/uno-off.pending')
+
+
+def call(*args, timeout=12):
+    return subprocess.run(args, check=True, timeout=timeout, stdout=subprocess.PIPE,
+                          text=True).stdout.strip()
+
+
+def ctl(*args):
+    return call('/usr/bin/systemctl', *args)
+
+
+def idle():
+    for unit in (UNIT, 'shutdown.target', 'poweroff.target', 'reboot.target'):
+        state = ctl('show', '-p', 'ActiveState', '-p', 'Job', unit)
+        if set(state.splitlines()) != {'ActiveState=inactive', 'Job='}:
+            return False
+    return True
+
+
+def rpc(action):
+    return call(HELPER, action, timeout=5)
+
+
+def connect():
+    for attempt in range(10):
+        try:
+            rpc('probe')
+            return
+        except subprocess.SubprocessError:
+            if attempt == 2:
+                if not idle() or CONF.exists():
+                    raise RuntimeError('unsafe Router restart')
+                ctl('--no-block', 'restart', ROUTER)
+            if attempt == 9:
+                raise
+            time.sleep(1)
+
+
+def restore():
+    if not idle():
+        raise RuntimeError('shutdown pending, keeping protection')
+    if CONF.exists():
+        if CONF.read_text() != BODY:
+            raise RuntimeError('unknown Router override')
+        CONF.unlink()
+    ctl('daemon-reload')
+    if not ctl('show', ROUTER, '-p', 'ExecStopPost', '--value'):
+        raise RuntimeError('Router reset policy missing')
+    connect()
+    rpc('cancel')
+    PENDING.unlink(missing_ok=True)
+
+
+def ignore_signals():
+    for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, signal.SIG_IGN)
+
+
+def interrupt(*_):
+    raise InterruptedError('shutdown cancelled')
+
+
+def shutdown(trial):
+    if not idle():
+        raise RuntimeError('shutdown already in progress')
+    if CONF.exists() or PENDING.exists():
+        restore()
+    call(HELPER, 'verify', timeout=30)
+    call('/usr/bin/systemd-analyze', 'verify', '/etc/systemd/system/' + UNIT)
+    connect()
+    PENDING.touch()
+    try:
+        rpc('wait')
+        CONF.parent.mkdir(exist_ok=True)
+        with CONF.open('x') as out:
+            out.write(BODY)
+        ctl('daemon-reload')
+        if ctl('show', ROUTER, '-p', 'ExecStopPost', '--value'):
+            raise RuntimeError('Router reset still enabled')
+        call(HELPER, 'verify', timeout=30)
+        rpc('wait')
+        if not idle():
+            raise RuntimeError('conflicting shutdown')
+        print('Keep power connected until steady OFF for five seconds.', flush=True)
+        ignore_signals()
+        if not trial:
+            ctl('--no-block', '--job-mode=replace-irreversibly', 'start', UNIT)
+            return
+    except BaseException:
+        ignore_signals()
+        restore()
+        raise
+    restore()
+    print('Trial OK: WAIT cancelled and Router restored')
+
+
+def main():
+    args = sys.argv[1:]
+    if args not in ([], ['--trial']):
+        raise SystemExit(2)
+    if os.geteuid():
+        os.execv('/usr/bin/sudo', ['sudo', '/usr/local/bin/off', *args])
+    with open('/run/uno-off.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, interrupt)
+        shutdown(bool(args))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception:
+        print('Shutdown error. Keep power connected.', file=sys.stderr)
+        raise
