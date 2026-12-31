@@ -1,6 +1,6 @@
 #include <Arduino_LED_Matrix.h>
 #include <Arduino_RouterBridge.h>
-#include "Clock.h"
+#include "Schedule.h"
 #include "Weather.h"
 #include <atomic>
 
@@ -94,7 +94,14 @@ void setup() {
 }
 
 void loop() {
-  if (showPower()) return;
+  static seoul::Schedule schedule;
+  static bool restart=false;
+  static int drawn=-1;
+  if (showPower()) {
+    drawn=-1;
+    restart=true;
+    return;
+  }
   if (weatherPending.load()) {
     weather=inbox;
     weatherPending.store(false);
@@ -104,6 +111,29 @@ void loop() {
     pending.store(false);
   }
   const uint32_t now=millis();
+  const auto mode=schedule.update(clockState,now);
+  if (mode!=seoul::Schedule::Normal) {
+    static uint8_t pixels[104];
+    const int index=mode==seoul::Schedule::Dark ? 50 : int((now-schedule.start)/80);
+    if (index!=drawn) {
+      if (mode==seoul::Schedule::Dark) memset(pixels,0,sizeof pixels);
+      else seoul::fireworks(pixels,index);
+      matrix.draw(pixels);
+      drawn=index;
+    }
+    restart=true;
+    delay(5);
+    return;
+  }
+  if (restart) {
+    char line[32];
+    clockState.format(now,line);
+    weather.append(now,line);
+    display.begin(line,fixedMs,narrowNumbers);
+    previousSpeed=0;
+    drawn=-1;
+    restart=false;
+  }
   if (!display.tick(now)) { yield(); return; }
   auto& current=display.frame();
   if (brightness==7) {

@@ -25,20 +25,28 @@ public:
   void receive(Sample s) {
     if (s.valid()) base=s;
   }
-  void format(uint32_t now,char (&line)[32]) {
+  bool localTime(uint32_t now,unsigned& date,uint32_t& ms) {
     const uint32_t elapsed=now-base.tick;
     if (elapsed>=dayMs) base.date=0;
-    if (!base.date) {
-      snprintf(line,sizeof line,"SYNC");
-      return;
-    }
+    if (!base.date) return false;
     unsigned y=base.date/10000,m=base.date/100%100,d=base.date%100;
     const uint32_t local=base.ms+elapsed;
     if (local>=dayMs && ++d>monthDays(y,m)) {
       d=1;
       if (++m>12) { m=1; ++y; }
     }
-    const unsigned minute=local%dayMs/60000;
+    date=y*10000+m*100+d;
+    ms=local%dayMs;
+    return true;
+  }
+  void format(uint32_t now,char (&line)[32]) {
+    unsigned date;
+    uint32_t ms;
+    if (!localTime(now,date,ms)) {
+      snprintf(line,sizeof line,"SYNC");
+      return;
+    }
+    const unsigned y=date/10000,m=date/100%100,d=date%100,minute=ms/60000;
     snprintf(line,sizeof line,"%04u-%02u-%02u\t%s %02u:%02u",
              y,m,d,weekday(y,m,d),minute/60,minute%60);
   }

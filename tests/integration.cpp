@@ -1,8 +1,45 @@
-#include "../apps/SeoulScroll/Clock.h"
+#include "../apps/SeoulScroll/Schedule.h"
+
+#include <cassert>
+static void scheduleTest() {
+  using namespace seoul;
+  Schedule s;
+  Clock c;
+  const uint32_t start=0xfffffff0;
+  assert(s.update(c,start)==Schedule::Dark);
+  c.receive({20261231,0,start});
+  unsigned shows=0;
+  for (unsigned sec=0;sec<86400;++sec) {
+    const auto mode=s.update(c,start+sec*1000);
+    if (sec<19800 || sec>=84600) assert(mode==Schedule::Dark);
+    else if (sec%3600<4) {
+      assert(mode==Schedule::Fireworks);
+      if (sec%3600==0) ++shows;
+    } else assert(mode==Schedule::Normal);
+  }
+  assert(shows==18);
+  c.receive({20261231,23*3600000,0});
+  assert(s.update(c,0)==Schedule::Normal);
+  c.receive({20261231,86399999,0});
+  assert(s.update(c,1)==Schedule::Dark);
+  assert(s.update(c,19800000)==Schedule::Dark);
+  assert(s.update(c,19800001)==Schedule::Normal);
+  assert(s.update(c,21600001)==Schedule::Fireworks);
+  assert(s.update(c,21604000)==Schedule::Fireworks);
+  assert(s.update(c,21604001)==Schedule::Normal);
+  uint8_t pixels[104];
+  for (int i=0;i<50;++i) {
+    fireworks(pixels,i);
+    unsigned lit=0;
+    for (auto p:pixels) { assert(p<=5); lit+=p; }
+    assert(lit);
+  }
+}
 #include "../apps/SeoulScroll/Weather.h"
 #include <cassert>
 
 int main() {
+  scheduleTest();
   using namespace seoul;
   Clock clock;
   Scroll display;
