@@ -1,3 +1,67 @@
+# [002-4] Final Integration & Hardware Verification
+
+2026-12-31 KST | Arduino UNO Q | a38f4a37d32c22234be7aee31ac691fe1843a73b
+
+## Procedure and evidence
+
+Use the installed off command. After each intentional shutdown wait for
+steady OFF and green LED4 together for at least five seconds. Check the
+separate user-blue1 LED for normal RO (dark). Keep power connected on
+errors. Reconnect USB power manually and validate a fresh Linux boot.
+Do not use the stock poweroff command for this procedure.
+
+- Initial trial restored Router and cancelled WAIT in 8.862 s. The live
+  version check passed with syncfs on EFI, home and root. All three
+  installed files matched Git. Installer shell syntax and the three
+  002-2 rollback digests matched. No reinstall or rollback on the live unit.
+- Cycle 1: operator confirmed OFF/green and dark user-blue1 before and
+  after a 60 min 8 s observation. WebADB sampled device absence approximately
+  every two minutes plus a final check. No unintended USB return observed.
+  These are discrete observations, not continuous optical or electrical recording.
+- Each boot checked the manifest against a fixed SHA-256, then two random
+  1 MiB files on separate home and root partitions plus off, uno-hold
+  and its service. Both EXT4 counters were zero, Router was active,
+  no pending or fault marker or temporary override remained, both Seoul
+  containers started automatically and the Git checkout was clean.
+  Boot ID prefixes distinguish the runs.
+
+| Cycle | Boot ID prefix | SHA-256 | EXT4 root/home | Apps |
+| --- | --- | --- | --- | --- |
+| 1 | 73b9a3e5 | 5/5 | 0/0 | 2/2 |
+| 2 | 1b5d864f | 5/5 | 0/0 | 2/2 |
+| 3 | a6d6b8c9 | 5/5 | 0/0 | 2/2 |
+| 4 | 98b8e7b9 | 5/5 | 0/0 | 2/2 |
+| 5 | 061110ce | 5/5 | 0/0 | 2/2 |
+| 6 | 021a3797 | 5/5 | 0/0 | 2/2 |
+| 7 | 1a7bb7ff | 5/5 | 0/0 | 2/2 |
+| 8 | ba53b7d9 | 5/5 | 0/0 | 2/2 |
+| 9 | 273f53b8 | 5/5 | 0/0 | 2/2 |
+| 10 | 64978065 | 5/5 | 0/0 | 2/2 |
+
+Result: 10 consecutive operator-confirmed normal cycles. No unintended
+restart observed. After boot 10, Wi-Fi connected, NTP synchronized,
+the initial time RPC took 7.80 ms and the Naver/KMA Jamwon 19:00 KST
+observation (-0.7 C) was acknowledged after cache and network delivery.
+The network fetch took 2.98 s. Earlier transient weather timeouts and
+a DNS failure recovered through retries. The test files were removed.
+
+## Regression and limits
+
+- Host: tests/verify.sh passed all seven suites. Host and board passed
+  17 shutdown tests each. Wi-Fi LED tests ran on the board. Time and
+  weather tests passed using docker exec -i -w / seoul-weather python3 -B -
+  with each test supplied on stdin (host Python on UNO Q lacked msgpack).
+- C++ test_status passed. An additional host run advanced 14,403 signals
+  at simulated 250 ms intervals from zero and near timer rollover.
+  Ready persisted at 1199 ms and cleared at 1200 ms. Stale signals could
+  not restore it. See 002-3 for the physical E2 test. No live false OFF
+  was induced on mounted writable storage.
+- Firmware identity uses the unchanged sketch since f92cc61, prior OpenOCD
+  verification and live MCU protocol checks. No new flash readback.
+  No destructive eMMC faults, live emergency remount or forced power loss.
+  Repeated checks cover service startup, with network delivery checked
+  separately. They cannot guarantee uninterrupted Wi-Fi or NAND health.
+
 # [002-3] LED Matrix Status & Safety Monitoring
 
 2026-12-31 KST | UNO Q | software a38f4a37d32c22234be7aee31ac691fe1843a73b
