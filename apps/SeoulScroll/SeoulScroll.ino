@@ -37,6 +37,46 @@ Arduino_LED_Matrix matrix;
 seoul::Scroll display;
 uint32_t startMs;
 unsigned previousSpeed, previousSteps;
+#include "PowerStatus.h"
+PowerStatus power;
+std::atomic_flag busy = ATOMIC_FLAG_INIT;
+
+int powerDisplay(int code) {
+  if (busy.test_and_set()) return 2;
+  int reply = power.receive(code, millis());
+  busy.clear();
+  return reply;
+}
+
+bool showPower() {
+  if (busy.test_and_set()) return true;
+  power.tick(millis());
+  auto mode = power.mode;
+  busy.clear();
+  static auto previous = PowerStatus::Clock;
+  if (previous != mode) {
+    previous = mode;
+    bool error = mode >= PowerStatus::WaitTimeout;
+    digitalWrite(LED4_R, error ? LOW : HIGH);
+    digitalWrite(LED4_G, mode == PowerStatus::Ready ? LOW : HIGH);
+    digitalWrite(LED4_B, mode == PowerStatus::Wait ? LOW : HIGH);
+  }
+  if (mode == PowerStatus::Clock) return false;
+  static const uint16_t rows[][6] = {
+    {0,0,0,0,0,0}, {0,0,0,0,0,0x111},
+    {0x777,0x544,0x577,0x544,0x544,0x744},
+    {0x388,0x218,0x388,0x208,0x208,0x39c},
+    {0x39c,0x204,0x39c,0x210,0x210,0x39c},
+    {0x39c,0x204,0x39c,0x204,0x204,0x39c}
+  };
+  static uint8_t pixels[104] = {};
+  for (int y=0;y<6;++y)
+    for (int x=0;x<11;++x)
+      pixels[13*(y+1)+x+1] = (rows[mode][y] & (1U<<(10-x))) ? 5 : 0;
+  matrix.draw(pixels);
+  delay(10);
+  return true;
+}
 
 void setup() {
   Bridge.begin();
@@ -50,9 +90,11 @@ void setup() {
   display.begin("SYNC",fixedMs,narrowNumbers);
   while (!Bridge.provide("seoul_sync",setKst)) delay(5000);
   while (!Bridge.provide("seoul_weather",setWeather)) delay(5000);
+  while (!Bridge.provide("q_power",powerDisplay)) delay(500);
 }
 
 void loop() {
+  if (showPower()) return;
   if (weatherPending.load()) {
     weather=inbox;
     weatherPending.store(false);
@@ -99,4 +141,3 @@ void loop() {
   }
   if (!display.showingLabel()) { startMs=now; previousSpeed=speed; previousSteps=display.period(); }
 }
-

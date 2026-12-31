@@ -64,5 +64,26 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(g.packet(72), b'\x94\x00\x2a\xa7q_power\x91\x48')
 
 
+
+class Replies(unittest.TestCase):
+    def test_ack(self):
+        with patch.object(g.os, 'write', return_value=len(g.packet(80))), \
+                patch.object(g.select, 'select', return_value=([1], [], [])), \
+                patch.object(g.os, 'read', side_effect=[bytes([148,1]), bytes([42,192,80])]), \
+                patch.object(g.time, 'sleep'):
+            g.heartbeat(1,80)
+
+    def test_bad_reply(self):
+        with patch.object(g.os, 'write', return_value=len(g.packet(80))), \
+                patch.object(g.select, 'select', return_value=([1], [], [])) as ready, \
+                patch.object(g.os, 'read') as read:
+            for read.return_value in (b'', bytes([148,1,42,192,81])):
+                with self.assertRaises(OSError):
+                    g.heartbeat(1,80)
+            ready.return_value = ([],[],[])
+            with self.assertRaisesRegex(OSError,'timeout'):
+                g.heartbeat(1,80)
+
+
 if __name__ == '__main__':
     unittest.main()

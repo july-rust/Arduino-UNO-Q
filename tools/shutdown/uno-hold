@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -IS
-"""UNO Q 002-2. Only the systemd shutdown path can emit the OFF heartbeat."""
+"""UNO Q 002-3. Only the systemd shutdown path can emit the OFF heartbeat."""
 import ctypes
 import os
 from pathlib import Path
@@ -133,6 +133,7 @@ def hold():
     LED.write_text('1' if emergency else '0')
     Path('/run/uno-storage.mode').write_text('EMERGENCY_RO' if emergency else 'NORMAL_RO')
     failures = 0
+    seq = 76
     while True:
         require(mon.inspect(), 'lost RO state')
         try:
@@ -144,11 +145,14 @@ def hold():
                 configure(fd)
                 while mon.inspect():
                     try:
-                        heartbeat(fd)
+                        heartbeat(fd, seq)
+                        seq = 80 if seq in (76, 111) else seq+1
                     except OSError:
+                        seq = 76
                         failures += 1
                         break
-                    failures = 0
+                    if seq >= 83:  # clear only after a complete handshake
+                        failures = 0
                 else:
                     raise RuntimeError('lost RO state')
             finally:
@@ -164,13 +168,23 @@ def configure(fd):
     attrs[4] = attrs[5] = termios.B115200
     termios.tcsetattr(fd, termios.TCSANOW, attrs)
 
-def heartbeat(fd):
-    if os.write(fd, packet(72)) != len(packet(72)):
+def heartbeat(fd, seq):
+    if os.write(fd, packet(seq)) != len(packet(seq)):
         raise OSError('short heartbeat')
-    time.sleep(.25)
-    if select.select([fd], [], [], 0)[0]:
-        if not os.read(fd, 4096):
+    deadline = time.monotonic() + .25
+    expected = bytes([148, 1, 42, 192, seq])
+    received = bytearray()
+    while len(received) < len(expected):
+        left = deadline - time.monotonic()
+        if left <= 0 or not select.select([fd], [], [], left)[0]:
+            raise OSError('MCU timeout')
+        data = os.read(fd, len(expected)-len(received))
+        if not data:
             raise OSError('UART disconnected')
+        received.extend(data)
+    if received != expected:
+        raise OSError('MCU sequence mismatch')
+    time.sleep(max(0, deadline-time.monotonic()))
 
 
 def main(action):
@@ -196,7 +210,7 @@ def main(action):
             print('syncfs and storage checks OK:', *VOLUMES)
             if action == 'verify':
                 return
-        n = {'probe': 73, 'version': 73, 'wait': 71, 'cancel': 0}[action]
+        n = {'probe': 74, 'version': 74, 'wait': 71, 'cancel': 0}[action]
         with socket.socket(socket.AF_UNIX) as sock:
             sock.settimeout(3)
             sock.connect('/var/run/arduino-router.sock')
