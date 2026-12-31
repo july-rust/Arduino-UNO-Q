@@ -1,0 +1,68 @@
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+import unittest
+from unittest.mock import patch, Mock
+
+g = SourceFileLoader('guard', str(Path(__file__).with_name('uno-hold'))).load_module()
+
+
+class GuardTests(unittest.TestCase):
+    def test_sync_error(self):
+        with patch.object(g, 'SYNC', return_value=-1), self.assertRaises(OSError):
+            g.checked_sync('/')
+
+    def test_log(self):
+        for msg in [b'Buffer I/O error on dev mmcblk0p68', b'EXT4-fs error',
+                    b'mmc0: timeout', b'JBD2: Detected IO errors', b'FAT-fs: corrupt']:
+            m = object.__new__(g.Monitor)
+            m.log, m.seq = 5, -1
+            with patch.object(g.os, 'read', side_effect=[b'3,0,0,-;' + msg, BlockingIOError()]):
+                with self.assertRaises(RuntimeError):
+                    m.scan()
+
+    def test_log_gap(self):
+        m = object.__new__(g.Monitor)
+        m.log, m.seq = 5, -1
+        with patch.object(g.os, 'read', return_value=b'6,4,0,-;boot'), self.assertRaises(RuntimeError):
+            m.scan()
+
+    def test_mounts(self):
+        m = object.__new__(g.Monitor)
+        m.scan = Mock()
+        m.devices = {'mmcblk0p68': '259:36'}
+        root = ('/', '259:36', 'ext4', '/dev/mmcblk0p68', ['ro'], ['ro'])
+        with patch.object(g.os, 'statvfs', return_value=Mock(f_flag=g.os.ST_RDONLY)):
+            for count, swap, sup, expected in [('0','/dev/zram0','ro',True),
+                                                ('0','/dev/mmcblk0p1','ro',False),
+                                                ('0','/dev/zram0','rw',False),
+                                                ('1','/dev/zram0','ro',None)]:
+                with patch.object(g, 'mounts', return_value=[root[:-1]+([sup],)]), patch.object(
+                        Path, 'read_text', side_effect=[count, 'Filename\n'+swap]):
+                    if expected is None:
+                        with self.assertRaises(RuntimeError):
+                            m.inspect()
+                    else:
+                        self.assertEqual(m.inspect(), expected)
+
+    def test_transitions(self):
+        with patch.object(g.os.path, 'ismount', return_value=False), patch.object(
+                g.os, 'listdir', return_value=['mmcblk0']), patch.object(
+                Path, 'write_text') as trigger, patch.object(g.time, 'sleep'):
+            m = Mock()
+            m.inspect.side_effect = [False, True, True]
+            self.assertFalse(g.protect(m))
+            trigger.assert_not_called()
+            m.inspect.side_effect = [False, False, True, True]
+            self.assertTrue(g.protect(m))
+            trigger.assert_called_once_with('u')
+            m.inspect.side_effect = None
+            m.inspect.return_value = False
+            with self.assertRaises(RuntimeError):
+                g.protect(m)
+
+    def test_packet(self):
+        self.assertEqual(g.packet(72), b'\x94\x00\x2a\xa7q_power\x91\x48')
+
+
+if __name__ == '__main__':
+    unittest.main()
