@@ -187,6 +187,19 @@ def heartbeat(fd, seq):
     time.sleep(max(0, deadline-time.monotonic()))
 
 
+def reply(sock):
+    deadline = time.monotonic() + 3
+    data = bytearray()
+    while len(data) < 5:
+        left = deadline - time.monotonic()
+        require(left > 0, 'Router timeout')
+        sock.settimeout(left)
+        part = sock.recv(5-len(data))
+        require(part, 'Router disconnected')
+        data.extend(part)
+    return bytes(data)
+
+
 def main(action):
     if action == 'hold':
         try:
@@ -215,7 +228,7 @@ def main(action):
             sock.settimeout(3)
             sock.connect('/var/run/arduino-router.sock')
             sock.sendall(packet(n))
-            require(sock.recv(5, socket.MSG_WAITALL) == bytes([148, 1, 42, 192, n]),
+            require(reply(sock) == bytes([148, 1, 42, 192, n]),
                     'MCU not ready. Keep power connected.')
         print('MCU', action, 'OK')
     else:

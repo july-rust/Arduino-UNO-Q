@@ -66,6 +66,14 @@ class GuardTests(unittest.TestCase):
 
 
 class Replies(unittest.TestCase):
+    def test_router_fragments(self):
+        sock = Mock()
+        sock.recv.side_effect = [bytes([148]), bytes([1,42]), bytes([192,74])]
+        self.assertEqual(g.reply(sock), bytes([148,1,42,192,74]))
+        sock.recv.side_effect = [bytes([148]), b'']
+        with self.assertRaisesRegex(RuntimeError, 'disconnected'):
+            g.reply(sock)
+
     def test_ack(self):
         with patch.object(g.os, 'write', return_value=len(g.packet(80))), \
                 patch.object(g.select, 'select', return_value=([1], [], [])), \
