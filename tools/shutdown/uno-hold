@@ -158,7 +158,13 @@ def main(action):
             if action == 'check':
                 print('Storage ready:', mon.inspect())
                 return
-            mon.inspect(initial=True, flush=True)
+            require(not FAULT.exists(), "storage fault latched")
+            try:
+                mon.inspect(initial=True, flush=True)
+            except Exception:
+                if os.geteuid() == 0:
+                    FAULT.touch()
+                raise
             print('syncfs and storage checks OK:', *VOLUMES)
             if action == 'verify':
                 return
