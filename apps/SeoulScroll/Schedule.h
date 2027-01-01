@@ -10,7 +10,12 @@ struct Schedule {
   Mode update(Clock& clock,uint32_t now) {
     unsigned date;
     uint32_t ms;
-    if (!clock.localTime(now,date,ms) || ms<330UL*60000 || ms>=1410UL*60000) {
+    // Without a trusted time the normal scroll path renders SYNC.
+    if (!clock.localTime(now,date,ms)) {
+      playing=false;
+      return Normal;
+    }
+    if (ms<330UL*60000 || ms>=1410UL*60000) {
       playing=false;
       return Dark;
     }
