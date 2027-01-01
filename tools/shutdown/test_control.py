@@ -80,5 +80,27 @@ class Control(unittest.TestCase):
             self.assertEqual(op.call_count,4)
 
 
+    def test_steady_wrap_and_retry(self):
+        sent = []
+        def send(fd, seq, steady):
+            sent.append((seq, steady))
+            if len(sent) == 36:
+                raise OSError('retry')
+
+        with patch.object(g,'Monitor') as m, patch.object(g,'FAULT',Mock(exists=lambda:False)), \
+                patch.object(g,'protect',return_value=False), patch.object(g,'LED'), \
+                patch.object(Path,'write_text'), patch.object(g.subprocess,'run'), \
+                patch.object(g.os,'open',return_value=42), patch.object(g.os,'close'), \
+                patch.object(g,'configure'), patch.object(g.time,'sleep'), \
+                patch.object(g,'heartbeat',side_effect=send):
+            m.return_value.inspect.side_effect = [True]*42 + [False]
+            with self.assertRaisesRegex(RuntimeError, 'lost RO'):
+                g.hold()
+        arm = [(76,False),(80,False),(81,False),(82,True)]
+        self.assertEqual(sent[:4], arm)
+        self.assertEqual(sent[32:36], [(111,True),(80,True),(81,True),(82,True)])
+        self.assertEqual(sent[36:], arm)
+
+
 if __name__ == '__main__':
     unittest.main()

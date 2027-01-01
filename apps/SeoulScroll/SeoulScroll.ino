@@ -48,20 +48,12 @@ int powerDisplay(int code) {
   return reply;
 }
 
-bool showPower() {
-  if (busy.test_and_set()) return true;
-  power.tick(millis());
-  auto mode = power.mode;
-  busy.clear();
-  static auto previous = PowerStatus::Clock;
-  if (previous != mode) {
-    previous = mode;
-    bool error = mode >= PowerStatus::WaitTimeout;
-    digitalWrite(LED4_R, error ? LOW : HIGH);
-    digitalWrite(LED4_G, mode == PowerStatus::Ready ? LOW : HIGH);
-    digitalWrite(LED4_B, mode == PowerStatus::Wait ? LOW : HIGH);
-  }
-  if (mode == PowerStatus::Clock) return false;
+void drawPower(PowerStatus::Mode mode) {
+  const bool error = mode >= PowerStatus::WaitTimeout;
+  digitalWrite(LED4_R, error ? LOW : HIGH);
+  digitalWrite(LED4_G, mode == PowerStatus::Ready ? LOW : HIGH);
+  digitalWrite(LED4_B, mode == PowerStatus::Wait ? LOW : HIGH);
+  if (mode == PowerStatus::Clock) return;
   static const uint16_t rows[][6] = {
     {0,0,0,0,0,0}, {0,0,0,0,0,0x111},
     {0x777,0x544,0x577,0x544,0x544,0x744},
@@ -74,6 +66,20 @@ bool showPower() {
     for (int x=0;x<11;++x)
       pixels[13*(y+1)+x+1] = (rows[mode][y] & (1U<<(10-x))) ? 5 : 0;
   matrix.draw(pixels);
+}
+
+bool showPower() {
+  if (busy.test_and_set()) { delay(1); return true; }
+  power.tick(millis());
+  auto mode = power.mode;
+  busy.clear();
+  // The matrix driver keeps scanning the last frame. Always tick the watchdog.
+  static auto previous = PowerStatus::Clock;
+  if (previous != mode) {
+    drawPower(mode);
+    previous = mode;
+  }
+  if (mode == PowerStatus::Clock) return false;
   delay(10);
   return true;
 }
