@@ -37,7 +37,7 @@ class GuardTests(unittest.TestCase):
                                                 ('0','/dev/zram0','rw',False),
                                                 ('1','/dev/zram0','ro',None)]:
                 with patch.object(g, 'mounts', return_value=[root[:-1]+([sup],)]), patch.object(
-                        Path, 'read_text', side_effect=[count, 'Filename\n'+swap]):
+                        g, 'read_state', side_effect=[count, 'Filename\n'+swap]):
                     if expected is None:
                         with self.assertRaises(RuntimeError):
                             m.inspect()
@@ -80,6 +80,30 @@ class Replies(unittest.TestCase):
                 patch.object(g.os, 'read', side_effect=[bytes([148,1]), bytes([42,192,80])]), \
                 patch.object(g.time, 'sleep'):
             g.heartbeat(1,80)
+
+    def test_period_and_deadline(self):
+        for steady, period in [(False,.250),(True,.350)]:
+            with patch.object(g.os,'write',return_value=13), \
+                    patch.object(g.select,'select',return_value=([1],[],[])), \
+                    patch.object(g.os,'read',return_value=bytes([148,1,42,192,80])), \
+                    patch.object(g.time,'monotonic') as now, patch.object(g.time,'sleep') as sleep:
+                now.side_effect = [0,0,.01,.01]
+                g.heartbeat(1,80,steady)
+                sleep.assert_called_once_with(period-.01)
+                now.side_effect = [0,0,.251]
+                with self.assertRaisesRegex(OSError,'timeout'):
+                    g.heartbeat(1,80,steady)
+
+    def test_live_reads(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            f = Path(root)/'state'
+            for value in ['0', '1', 'x'*65537]:
+                f.write_text(value)
+                self.assertEqual(g.read_state(f), value)
+            f.unlink()
+            with self.assertRaises(FileNotFoundError):
+                g.read_state(f)
 
     def test_bad_reply(self):
         with patch.object(g.os, 'write', return_value=len(g.packet(80))), \

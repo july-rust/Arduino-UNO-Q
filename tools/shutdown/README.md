@@ -1,3 +1,39 @@
+# [004-4] Shutdown Control & Low-Power Optimization
+
+Upgrade a verified 002-3 installation while Linux is fully running. Keep
+the previous verified MCU image. Build the SeoulScroll sketch as described
+in its README. Flash and verify the sketch at the board-specific address,
+restore Router, then run these commands in tools/shutdown.
+
+    python3 -B -m unittest discover
+    sudo python3 -IS bench_monitor.py /usr/local/libexec/uno-hold ./uno-hold
+    sudo sh install-004-4.sh
+    sudo off --trial
+
+Run the C++ status test below and sh test_display.sh on a host with g++.
+The new installer checks the installed hashes and updates only uno-hold.
+The older install.sh is for the historical 002-2 upgrade. To revert, with
+the unit inactive, no pending shutdown and the original image available,
+restore the saved helper from /usr/local/libexec/uno-backup-004-4 using
+a temporary file and atomic rename, restore and verify the previous sketch,
+then repeat the version check and trial. The protocol stays compatible.
+
+The MCU redraws on mode changes. Brightness 5, 34 lit OFF pixels, LED4,
+the 10 ms display check and the 1200 ms link watchdog remain. Linux still
+checks storage before every request. The new reader reopens and reads
+each file in full. Arm, 80 and 81 retain 250 ms intervals. Starting with
+82 the interval is 350 ms plus inspection and scheduling overhead, even
+across wrap. The ACK deadline stays 250 ms. A retry starts at arm again.
+Storage changes between probes may take an extra 100 ms to detect.
+No system sleep, radio settings, CPU policy or physical cut-off changes.
+
+Run off only when ready for USB disconnection. Require steady OFF and green
+LED4 for at least five seconds with user-blue1 dark for normal RO. Keep
+power connected if there is any doubt. Compare input current on the same
+supply and meter. Timing and CPU results alone cannot establish savings.
+
+## Historical 002-3 behavior
+
 # [002-3] LED Matrix Status & Safety Monitoring
 
 Use the paired SeoulScroll sketch and Linux helper. Upgrade from 002-2 only.
