@@ -1,5 +1,6 @@
 #include <Arduino_LED_Matrix.h>
 #include <Arduino_RouterBridge.h>
+#include "PowerStatus.h"
 #include "Schedule.h"
 #include "Weather.h"
 #include <atomic>
@@ -37,7 +38,6 @@ Arduino_LED_Matrix matrix;
 seoul::Scroll display;
 uint32_t startMs;
 unsigned previousSpeed, previousSteps;
-#include "PowerStatus.h"
 PowerStatus power;
 std::atomic_flag busy = ATOMIC_FLAG_INIT;
 
