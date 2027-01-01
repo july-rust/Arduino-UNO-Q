@@ -15,7 +15,7 @@ seoul::Observation inbox{}, weather{};
 
 int setWeather(int icon,int tenths,int seconds) {
   const seoul::Observation s{icon,tenths,seconds,millis()};
-  if (!s.valid() || weatherPending.load()) return -1;
+  if ((!s.valid() && !s.unavailable()) || weatherPending.load()) return -1;
   inbox=s;
   weatherPending.store(true);
   return 1;

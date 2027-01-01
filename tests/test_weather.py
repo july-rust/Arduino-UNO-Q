@@ -41,10 +41,16 @@ for wrong in (document.replace("KMA", "other"), document.replace("nowFcast", "fo
         continue
     else:
         raise AssertionError("wrong provider or forecast")
-with patch.object(weather, "connected", side_effect=[True, False, True]), \
+with patch.object(weather, "publish") as signal, patch.object(weather, "connected", side_effect=[True, False, False, True]), \
         patch.object(weather.time, "sleep") as sleep:
     weather.wait_online(60)
-    assert sleep.call_count == 2
+    assert sleep.call_count == 3
+    signal.assert_called_once_with("seoul_weather", [-1, 0, 0])
+with patch.object(weather, "publish", side_effect=OSError("offline")):
+    assert not weather.report_unavailable()
+with patch.object(weather, "connected", return_value=True), patch.object(weather, "publish") as signal:
+    weather.wait_online(0)
+    signal.assert_not_called()
 with patch.object(weather, "publish") as publish, patch.object(weather, "datetime") as dt:
     dt.strptime.side_effect = datetime.strptime
     dt.now.return_value = stamp + timedelta(seconds=5400)

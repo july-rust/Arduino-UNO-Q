@@ -11,9 +11,15 @@ struct Observation {
     return icon>=0 && icon<6 && tenths>=-500 && tenths<=500 &&
            seconds>0 && seconds<=5400;
   }
+  bool unavailable() const {
+    return icon==-1 && tenths==0 && seconds==0;
+  }
   void append(uint32_t now,char (&line)[32]) {
     if (!valid() || now-tick>=uint32_t(seconds)*1000) {
       seconds=0;
+      const size_t n=strlen(line);
+      if (strcmp(line,"SYNC") && n+6<=sizeof line)
+        memcpy(line+n," SYNC",6);
       return;
     }
     if (!strcmp(line,"SYNC")) return;

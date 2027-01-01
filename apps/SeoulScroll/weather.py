@@ -80,12 +80,26 @@ def connected():
         return False
 
 
+def report_unavailable():
+    # A status message, never an observation. Keep the on-disk cache intact.
+    try:
+        publish("seoul_weather", [-1, 0, 0])
+        return True
+    except Exception as exc:
+        print(f"SYNC notification failed: {exc}", flush=True)
+        return False
+
+
 def wait_online(seconds):
     deadline = time.monotonic() + seconds
-    lost = False
+    lost = notified = False
+    retry_at = 0
     while True:
         if not connected():
             lost = True
+            if not notified and time.monotonic() >= retry_at:
+                notified = report_unavailable()
+                retry_at = time.monotonic() + 5
         elif lost or time.monotonic() >= deadline:
             return
         time.sleep(1)
@@ -111,6 +125,7 @@ def main():
             retry = 5
         except Exception as exc:
             print(f"Weather retry in {retry}s: {exc}", flush=True)
+            report_unavailable()
             wait_online(retry)
             retry = min(60, retry * 2)
             continue
@@ -120,7 +135,7 @@ def main():
             tmp.replace(CACHE)
         except OSError as exc:
             print(f"Cache write failed: {exc}", flush=True)
-        time.sleep(delay)
+        wait_online(delay)
 
 
 if __name__ == "__main__":

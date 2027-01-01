@@ -2,7 +2,7 @@
 
 ## [003] Night Mode & Hourly Fireworks
 
-서울 시간 23:30부터 다음 날 05:30 직전까지 매트릭스를 끕니다. 최초 시각 수신 전과 마지막 동기화 후 24시간이 지나 시각을 신뢰할 수 없을 때도 소등합니다. Wi-Fi 상태 LED와 시각·날씨 수신은 계속 동작합니다. 종료 및 오류 표시는 항상 우선합니다.
+서울 시간 23:30부터 다음 날 05:30 직전까지 매트릭스를 끕니다. 최초 시각 수신 전이나 마지막 동기화 후 24시간이 지나면 야간 여부를 알 수 없어 SYNC만 스크롤합니다. 시각을 받으면 바로 야간 소등 조건을 적용합니다. Wi-Fi 상태 LED와 시각·날씨 수신은 계속 동작합니다. 종료 및 오류 표시는 항상 우선합니다.
 
 06시부터 23시까지 매 정각 첫 1초 안에 한 번씩 불꽃 4발을 4초간 표시합니다. 이후와 05:30에는 최신 시각·날씨로 스크롤을 처음부터 시작합니다.
 
@@ -33,6 +33,12 @@ docker logs --tail 5 seoul-time
 @reboot /bin/sh "$HOME/GitHub/Arduino-UNO-Q/apps/SeoulScroll/start-time.sh"
 ```
 
+## SYNC status
+
+시각이 유효할 때 Wi-Fi 연결 단절 또는 날씨 조회 실패를 감지하면 다음 스크롤부터 날씨 자리에 SYNC를 표시합니다. 정상 관측값을 받으면 자동으로 아이콘과 기온으로 돌아갑니다. 유효한 캐시는 부팅 시 먼저 사용할 수 있습니다. 연결 대기 중에는 1초 간격으로 로컬 무선 상태를 확인합니다. Wi-Fi가 유지된 채 인터넷만 끊기면 다음 날씨 조회가 실패할 때 표시가 바뀝니다. 별도의 인터넷 연결 시험 트래픽은 발생시키지 않습니다.
+
+The seoul_weather RPC reserves [-1, 0, 0] for unavailable data. This status clears the displayed observation without overwriting the cache. A normal observation replaces it.
+
 ## Weather icons
 
 ![Weather icon pixels](WeatherIcons.svg)
@@ -43,7 +49,7 @@ docker logs --tail 5 seoul-time
 
 부팅 후 약 1분간 wlan0이 연결 대기 상태일 때만 NetworkManager에 추가 탐색을 요청합니다. 절전 설정은 유지합니다. NTP 동기화 후 ~/.cache/seoul-weather/jamwon.json의 잠원동 현재 날씨을 검증하여 90분 미만이면 먼저 전송합니다. 이후 네이버 날씨에서 다시 받아 갱신합니다.
 
-시계와 별도로 아래 명령으로 시작합니다. 매시 03분을 목표로 갱신하며 발표 지연 시 5분 뒤, 통신 오류 시 5, 10, 20, 40초 이후 최대 60초 간격으로 재시도합니다. 재시도 대기 중 Wi-Fi 단절을 감지하면 연결 복구 시 즉시 다시 요청합니다. 첫 수신 전이나 관측 후 90분이 지나면 다음 표시 회차부터 날씨를 생략합니다. MCU만 재시작하면 다음 전송까지 기다리거나 두 컨테이너를 다시 시작하세요.
+시계와 별도로 아래 명령으로 시작합니다. 매시 03분을 목표로 갱신하며 발표 지연 시 5분 뒤, 통신 오류 시 5, 10, 20, 40초 이후 최대 60초 간격으로 재시도합니다. 재시도 대기 중 Wi-Fi 단절을 감지하면 연결 복구 시 즉시 다시 요청합니다. 날씨를 받기 전이나 관측 후 90분이 지나면 다음 표시 회차부터 날씨 자리에 SYNC를 표시합니다. MCU만 재시작하면 다음 전송까지 기다리거나 두 컨테이너를 다시 시작하세요.
 
 ```sh
 sh apps/SeoulScroll/start-weather.sh
